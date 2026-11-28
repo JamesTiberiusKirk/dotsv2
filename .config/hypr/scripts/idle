@@ -78,12 +78,20 @@ start() {
     running && return 0
     command -v hypridle >/dev/null 2>&1 || { notify-send "hypridle not installed" 2>/dev/null || true; exit 1; }
     gen
-    nohup hypridle -c "$CONF" >>"$LOG" 2>&1 &
+    nohup hypridle -c "$CONF" >>"$LOG" 2>&1 9>&- &  # 9>&-: don't hand it the lock fd
 }
 
-stop() { running && pkill -x hypridle; return 0; }
+# wait for it to actually exit (~2s cap): a new hypridle started while the old
+# one still holds org.freedesktop.ScreenSaver never gets the name, so it never
+# hears browser video inhibits and blanks the screens mid-video
+stop() {
+    running || return 0
+    pkill -x hypridle
+    for _ in $(seq 20); do running || return 0; sleep 0.1; done
+    pkill -9 -x hypridle
+}
 
-apply() { gen; if running; then stop; sleep 0.1; nohup hypridle -c "$CONF" >>"$LOG" 2>&1 & fi; }
+apply() { gen; if running; then stop; start; fi; }
 
 clampmin() { # minutes: 1..max ($3, default 180), garbage -> default given in $2
     local v=$1 max=${3:-180}
@@ -114,10 +122,14 @@ timer_on() { # $1 minutes, $2 suspend|hibernate
     end=$(($(date +%s) + min * 60))
     # the loop's leftover `sleep 30` outlives a kill by <30s; harmless
     nohup sh -c 'while [ "$(date +%s)" -lt "$1" ]; do sleep 30; done; rm -f "$3"; loginctl "$2"' \
-        idle-timer "$end" "$2" "$TIMER" >/dev/null 2>&1 &
+        idle-timer "$end" "$2" "$TIMER" >/dev/null 2>&1 9>&- &
     printf '%s %s %s\n' "$!" "$end" "$2" >"$TIMER"
 }
 
+# one caller at a time: the bar fires these detached, and two overlapping
+# applies each killed then started hypridle, leaving two running. Taken before
+# load so a queued `set` sees the settings the previous one saved.
+[ "${1:-status}" = status ] || { exec 9>"${XDG_RUNTIME_DIR:-/tmp}/idle.lock"; flock 9; }
 load
 case "${1:-status}" in
 start) start ;;
