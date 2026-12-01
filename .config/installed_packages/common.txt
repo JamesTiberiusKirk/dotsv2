@@ -196,7 +196,7 @@ vim
 virt-install
 virt-manager
 wayfreeze
-wezterm-git
+wezterm
 wine
 wireplumber
 wkhtmltopdf-bin

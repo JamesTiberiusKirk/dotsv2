@@ -93,7 +93,7 @@ func status() error {
 	}
 	top, err := brightnessPct()
 	if err != nil {
-		return err
+		top = -1 // no internal panel (desktop)
 	}
 	bot, err := pctOf(botBL)
 	if err != nil {

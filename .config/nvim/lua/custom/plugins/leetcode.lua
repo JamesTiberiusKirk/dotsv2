@@ -8,7 +8,7 @@ return {
   opts = {
     lang = 'golang',
     storage = {
-      home = vim.fn.expand '~/Projects/leetcode',
+      home = vim.fn.expand '~/src/ws/leetcode',
     },
     theme = {
       ['normal'] = { fg = '#d4d4d4' },
@@ -17,7 +17,7 @@ return {
     hooks = {
       ['question_enter'] = {
         function(question)
-          local home = vim.fn.expand '~/Projects/leetcode'
+          local home = vim.fn.expand '~/src/ws/leetcode'
           local slug = question.q.title_slug
           local id = question.q.frontend_id
           local md_path = home .. '/' .. id .. '.' .. slug .. '.md'

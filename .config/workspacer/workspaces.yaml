@@ -44,7 +44,7 @@ workspaces:
         github_backend: api
         name: Projects
         org_github: JamesTiberiusKirk
-        path: ~/Projects/
+        path: ~/src/ws/
         prefix: ws
         recent_access_window: 50
         session_preset: default
@@ -59,7 +59,7 @@ workspaces:
         is_org: true
         name: Atom
         org_github: AtomSites
-        path: ~/atom/
+        path: ~/src/at/
         prefix: at
         recent_access_window: 50
         session_preset: default
@@ -74,7 +74,7 @@ workspaces:
         is_org: true
         name: SportFreelancers
         org_github: SportFreelancers
-        path: ~/SportFreelancers/
+        path: ~/src/sf/
         prefix: sf
         recent_access_window: 50
         session_preset: default
@@ -94,7 +94,7 @@ workspaces:
         is_org: true
         name: FyrmForge
         org_github: FyrmForge
-        path: ~/FyrmForge/
+        path: ~/src/ff/
         prefix: ff
         recent_access_window: 50
         session_preset: default
@@ -114,7 +114,7 @@ workspaces:
         is_org: true
         name: Utility Warehouse
         org_github: utilitywarehouse
-        path: ~/uw
+        path: ~/src/uww
         prefix: uww
         recent_access_window: 50
         session_preset: default

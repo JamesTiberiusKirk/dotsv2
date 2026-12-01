@@ -145,7 +145,7 @@ Popout {
 
         // nothing to lock together with a single controllable display
         ToggleRow {
-            visible: Sys.isDuo && (Sys.backlights.length + Sys.externals.length) > 1
+            visible: Sys.duoDaemon && (Sys.backlights.length + Sys.externals.length) > 1
             label: "lock together"
             checked: Sys.brightnessSync
             onToggled: v => Sys.setBrightnessSync(v)
@@ -155,6 +155,8 @@ Popout {
         // Above the Duo rows: it applies to every host, and the
         // temperature belongs next to brightness.
         Rectangle {
+            // no brightness rows above it (desktop): nothing to divide from
+            visible: Sys.brightnessRows.length > 0
             width: displayPopout.contentWidth; height: 1
             color: Theme.islandBorder
         }

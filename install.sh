@@ -75,7 +75,8 @@ done
 # ---- dots-link: build + link this host's manifest (go comes from the package pass) ----
 export PATH=$PATH:$HOME/go/bin
 (cd "$DOTS" && make install)
-[ "$HOST" != binstar ] || (cd "$DOTS" && make install-duo)
+# duo: the Duo's own hardware on binstar, DDC monitor brightness on deathstar
+case "$HOST" in binstar | deathstar) (cd "$DOTS" && make install-duo) ;; esac
 # DOTS_HOST: in the install chroot the kernel hostname is still the live ISO's
 # ---- ssh: authorized_keys from GitHub ----
 # sshd here is keys-only (see system/etc/runit/sv/sshd/run), so this file is the
@@ -143,15 +144,18 @@ grep -q pam_gnome_keyring.so /etc/pam.d/passwd || sudo sed -i \
   /etc/pam.d/passwd
 
 # ---- snapper + bootable snapshots (omarchy-style, no btrfs quotas) ----
-yay -S --needed --noconfirm snapper snap-pac limine-snapper-sync || true
-if ! sudo snapper list-configs 2>/dev/null | grep -q root; then
-  sudo umount /.snapshots 2>/dev/null || true
-  sudo rmdir /.snapshots 2>/dev/null || true  # create-config makes the subvol itself, dies if the dir exists
-  sudo snapper --no-dbus create-config /
-  # snapper recreates /.snapshots as a plain subvol; put our @snapshots back
-  sudo btrfs subvolume delete /.snapshots 2>/dev/null || true
-  sudo mkdir -p /.snapshots && sudo mount /.snapshots
-  sudo snapper --no-dbus set-config QGROUP=  # ponytail: no quotas — omarchy #3922 hourly-freeze regression
+# snapper needs btrfs: skipped where root is something else (deathstar, ext4)
+if [ "$(findmnt -no FSTYPE /)" = btrfs ]; then
+  yay -S --needed --noconfirm snapper snap-pac limine-snapper-sync || true
+  if ! sudo snapper list-configs 2>/dev/null | grep -q root; then
+    sudo umount /.snapshots 2>/dev/null || true
+    sudo rmdir /.snapshots 2>/dev/null || true  # create-config makes the subvol itself, dies if the dir exists
+    sudo snapper --no-dbus create-config /
+    # snapper recreates /.snapshots as a plain subvol; put our @snapshots back
+    sudo btrfs subvolume delete /.snapshots 2>/dev/null || true
+    sudo mkdir -p /.snapshots && sudo mount /.snapshots
+    sudo snapper --no-dbus set-config QGROUP=  # ponytail: no quotas — omarchy #3922 hourly-freeze regression
+  fi
 fi
 
 # ---- hyprland plugins (best effort — needs hyprland headers/session) ----

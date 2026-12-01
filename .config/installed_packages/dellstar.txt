@@ -180,7 +180,7 @@ vertex-themes
 vim
 vulkan-intel
 visual-studio-code-bin
-wezterm-git
+wezterm
 wireplumber
 wkhtmltopdf-bin
 xclip

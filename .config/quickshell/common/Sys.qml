@@ -72,6 +72,16 @@ Singleton {
     // binstar is the Zenbook Duo: two panels, a sub-screen to toggle and an
     // accelerometer. Everywhere else those controls have nothing to drive.
     readonly property bool isDuo: hostname === "binstar"
+    // duo(1) is installed here: its daemon (`duo watch`) publishes every
+    // backlight and external monitor, so brightness comes from its state file
+    // instead of the sysfs probe below. Not the same as isDuo: deathstar runs
+    // the daemon for its DDC monitors and has none of the Duo hardware.
+    property bool duoDaemon: false
+    Process {
+        running: true
+        command: ["sh", "-c", "test -x ~/go/bin/duo"]
+        onExited: code => root.duoDaemon = code === 0
+    }
 
     // Backlights, as [{ name, label, pct }]. Filtered to nodes backed by a DRM
     // connector: the bare glob also picks up asus_screenpad, which is stuck at
@@ -170,7 +180,9 @@ Singleton {
     // them all (target "all" → duo pushes both panels + every external).
     // Unlocked, one row per internal panel then one per external.
     readonly property var brightnessRows: (brightnessSync && (backlights.length + externals.length) > 1)
-        ? [{ name: root.isDuo ? "all" : backlights[0].name, label: "brightness", pct: backlights[0].pct, off: false }]
+        // no internal panel (desktop): the row stands for the externals alone
+        ? [{ name: root.duoDaemon ? "all" : backlights[0].name, label: "brightness",
+             pct: (backlights[0] ?? externals[0]).pct, off: false }]
         : backlights.map(d => ({
             name: d.name, label: d.label, pct: d.pct,
             off: root.isDuo && !root.subScreen && d.name === "card1-eDP-2-backlight"
@@ -322,10 +334,9 @@ Singleton {
     readonly property bool anythingOpen: barPopoutsOpen > 0 || Notifs.centerOpen
     onAnythingOpenChanged: if (!anythingOpen) kbdNav = false
     // How many bar panels have a popout holding the keyboard — opened from
-    // the menu, or showing an InputField. The `popout` submap's catchall
-    // closes everything on any key, so while one of these is up it must be
-    // off, or the first keystroke typed into it closes it. The popout
-    // handles Esc itself then (AttachedPanel, InputField).
+    // the menu, or showing an InputField. While one of these is up the
+    // `popout` submap is off and the popout handles Esc itself
+    // (AttachedPanel, InputField), so the submap's Esc cannot fire twice.
     property int barPopoutsGrabbing: 0
     // Set by the launcher while it is open (its own submap, see binds.lua).
     property bool launcherOpen: false
@@ -353,7 +364,7 @@ Singleton {
     }
     function poll() {
         monProbe.running = true;
-        if (root.isDuo) {
+        if (root.duoDaemon) {
             // the daemon owns the i2c bus: it re-detects and re-reads the
             // externals (seconds), then rewrites the state file once more
             Quickshell.execDetached(["sh", "-c", "~/go/bin/duo brightness refresh"]);
@@ -363,7 +374,7 @@ Singleton {
         }
     }
     Timer {
-        interval: 2000; running: !root.panelOpen && !root.isDuo; repeat: true; triggeredOnStart: true
+        interval: 2000; running: !root.panelOpen && !root.duoDaemon; repeat: true; triggeredOnStart: true
         onTriggered: blProbe.running = true
     }
 
@@ -382,7 +393,7 @@ Singleton {
     property int duoRefreshed: -1
     FileView {
         id: duoState
-        path: root.isDuo ? Quickshell.env("XDG_RUNTIME_DIR") + "/duo/state" : ""
+        path: root.duoDaemon ? Quickshell.env("XDG_RUNTIME_DIR") + "/duo/state" : ""
         watchChanges: true
         onFileChanged: reload()
         onLoaded: root.applyDuoState(false)
@@ -415,6 +426,7 @@ Singleton {
         const live = {};
         for (const d of devs.concat(ext)) live[d.name] = d.pct;
         if (devs.length) live.all = devs[0].pct;
+        else if (ext.length) live.all = ext[0].pct; // no internal panel
         root.brightnessPct = live;
         const names = a => a.map(d => d.name).join(",");
         if (force || !root.panelOpen || names(devs) !== names(root.backlights))

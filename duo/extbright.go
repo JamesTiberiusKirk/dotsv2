@@ -140,6 +140,15 @@ func readVCP(bus int) int {
 	return v
 }
 
+// ddcSet writes brightness to one monitor. --skip-ddc-checks drops ddcutil's
+// "does this display speak DDC" probe on every call: the bus came from a
+// detect that already proved it, and the probe was half of each write
+// (measured on deathstar: 290ms -> 150ms). --noverify: no read-back either.
+func ddcSet(bus, pct int) error {
+	return exec.Command("ddcutil", "--bus", strconv.Itoa(bus), "--skip-ddc-checks",
+		"setvcp", "--noverify", vcpBrightness, strconv.Itoa(pct)).Run()
+}
+
 // ---- daemon (runs inside `duo watch`) ----
 
 type extServer struct {
@@ -241,9 +250,8 @@ func (s *extServer) busFor(conn string) (int, bool) {
 
 // worker owns every external write. Requests fold into `desired`; after each
 // slow write it drains whatever queued so only the latest value per monitor is
-// applied. ponytail: monitors are written one at a time (serial), so two
-// externals both changing lag ~200ms apart — fine for a brightness nudge; a
-// per-bus goroutine is the upgrade if it ever matters.
+// applied. Each batch writes its monitors concurrently, one goroutine per bus
+// (see below), and the next batch starts only when all of them have landed.
 func (s *extServer) worker() {
 	desired := map[string]int{}
 	refresh := false
@@ -266,6 +274,10 @@ func (s *extServer) worker() {
 			cur = s.set[r.conn]
 			s.mu.Unlock()
 		}
+		if cur < 0 {
+			refresh = true // value unknown (failed read): re-read, do not step from -1
+			return
+		}
 		desired[r.conn] = clampPct(bstep(cur, r.step > 0))
 	}
 	for r := range s.reqs {
@@ -283,6 +295,10 @@ func (s *extServer) worker() {
 			s.refresh()
 			refresh = false
 		}
+		// One write per monitor, all at once: each is 150-300ms and they sit on
+		// different i2c buses, so in series two locked monitors moved visibly
+		// apart and the slider trailed by the sum.
+		var wg sync.WaitGroup
 		for conn, pct := range desired {
 			s.mu.Lock()
 			same := s.set[conn] == pct
@@ -298,18 +314,22 @@ func (s *extServer) worker() {
 				logf("extbright: no bus for %s", conn)
 				continue
 			}
-			if err := exec.Command("ddcutil", "--bus", strconv.Itoa(bus),
-				"setvcp", "--noverify", vcpBrightness, strconv.Itoa(pct)).Run(); err != nil {
-				logf("extbright: set %s=%d: %v", conn, pct, err)
-				continue
-			}
-			s.mu.Lock()
-			s.set[conn] = pct
-			s.mu.Unlock()
-			if osd[conn] {
-				osdBrightness(pct)
-			}
+			wg.Add(1)
+			go func(conn string, bus, pct int, ping bool) {
+				defer wg.Done()
+				if err := ddcSet(bus, pct); err != nil {
+					logf("extbright: set %s=%d: %v", conn, pct, err)
+					return
+				}
+				s.mu.Lock()
+				s.set[conn] = pct
+				s.mu.Unlock()
+				if ping {
+					osdBrightness(pct)
+				}
+			}(conn, bus, pct, osd[conn])
 		}
+		wg.Wait()
 		clear(desired)
 		clear(osd)
 		publish()
@@ -428,7 +448,10 @@ func extStep(conn string, up bool) {
 	// no daemon: read-modify-write directly
 	for _, m := range extListLive() {
 		if m.conn == conn {
-			pct := clampPct(bstep(readVCP(m.bus), up))
+			if m.pct < 0 {
+				return // failed read: stepping from -1 would land on 1%
+			}
+			pct := clampPct(bstep(m.pct, up))
 			extWriteDirect(conn, pct)
 			osdBrightness(pct)
 			return
@@ -439,8 +462,7 @@ func extStep(conn string, up bool) {
 func extWriteDirect(conn string, pct int) {
 	for _, m := range extListLive() {
 		if m.conn == conn {
-			exec.Command("ddcutil", "--bus", strconv.Itoa(m.bus),
-				"setvcp", "--noverify", vcpBrightness, strconv.Itoa(pct)).Run()
+			ddcSet(m.bus, pct)
 			return
 		}
 	}

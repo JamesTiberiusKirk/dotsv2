@@ -22,6 +22,37 @@ const (
 // the panel the "source of truth" comment above already names. The flag lives
 // here rather than in the shell because the keys have to honour it too; split
 // across Go and QML the two would drift apart.
+// hasPanel reports whether this host has an internal backlight at all. A
+// desktop has none: there every brightness path drives the externals only,
+// instead of failing on the missing panel before it reaches them.
+func hasPanel() bool {
+	_, err := os.Stat(topBL)
+	return err == nil
+}
+
+// allExternals is the locked write on a host with no internal panel: there is
+// no panel value to read or snap to, so each monitor steps from its own.
+func allExternals(action, val string) error {
+	conns := extConnectors()
+	switch action {
+	case "up", "down":
+		for _, c := range conns {
+			extStep(c, action == "up")
+		}
+	case "set":
+		n, err := strconv.Atoi(val)
+		if err != nil {
+			return fmt.Errorf("set: want a percent, got %q", val)
+		}
+		for _, c := range conns {
+			extSetPct(c, n)
+		}
+	default:
+		return fmt.Errorf("brightness: want up|down|get|set|sync|ext, got %q", action)
+	}
+	return nil
+}
+
 func brightnessSync() bool {
 	return stateRead("brightness-sync") != "off" // locked unless told otherwise
 }
@@ -48,7 +79,7 @@ func brightnessCmd(action, val, target string) error {
 			}
 			// re-locking: snap every monitor to the top panel's value, since
 			// unlocked tweaks left them apart
-			if val == "on" {
+			if val == "on" && hasPanel() {
 				pct, err := brightnessPct()
 				if err != nil {
 					return err
@@ -79,6 +110,9 @@ func brightnessCmd(action, val, target string) error {
 	// `set` (whatever the target) writes all of them — there are no per-monitor
 	// values to edit while locked.
 	if brightnessSync() {
+		if !hasPanel() {
+			return allExternals(action, val)
+		}
 		pct, err := brightnessPct()
 		switch action {
 		case "up":
@@ -129,6 +163,13 @@ func brightnessCmd(action, val, target string) error {
 			return fmt.Errorf("brightness: want up|down|get|set|sync|ext, got %q", action)
 		}
 		return nil // external OSD: the daemon pings it after applying a step
+	}
+
+	if !hasPanel() {
+		if target == "all" {
+			return allExternals(action, val)
+		}
+		return fmt.Errorf("brightness: no internal panel and %q is not a connected monitor", target)
 	}
 
 	pct, err := pctOfTarget(target)
@@ -196,8 +237,10 @@ func bstep(pct int, up bool) int {
 // every external via the daemon. Internal failure is fatal (it is the primary
 // screen); externals are fire-and-forget.
 func applyAll(pct int) error {
-	if err := apply(pct, "both"); err != nil {
-		return err
+	if hasPanel() {
+		if err := apply(pct, "both"); err != nil {
+			return err
+		}
 	}
 	for _, conn := range extConnectors() {
 		extSetPct(conn, pct)
