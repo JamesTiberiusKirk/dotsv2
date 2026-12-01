@@ -1,6 +1,6 @@
 package main
 
-// `duo mon apply|save|scale`: everything the old layout shell script did on the
+// `archangel mon apply|save|scale`: everything the old layout shell script did on the
 // monitors.lua path. Layout files are "id,mode,pos,scale,transform" lines under
 // $XDG_STATE_HOME/hypr/layouts/<profile> (see monconf.go for who reads them).
 //
@@ -88,10 +88,10 @@ func lineOf(lines []string, id string) string {
 
 // saveLayout records the arrangement, not the moment. Left out on purpose:
 // powersave's refresh (the saved mode is kept), and on the built-in panels
-// anything duo owns (rotation, mirroring, power): a panel that is rotated or
+// anything archangel owns (rotation, mirroring, power): a panel that is rotated or
 // mirrored keeps its previous line, and a dark one is not in live at all.
 // Outputs not lit right now (eDP-2 under the keyboard) keep their line too.
-// panelsHeld means duo is rotated or mirroring.
+// panelsHeld means archangel is rotated or mirroring.
 func saveLayout(old string, live []hyprMon, ids map[string]string, ultra, panelsHeld bool) string {
 	oldLines := layoutLines(old)
 	var out []string
@@ -137,7 +137,7 @@ func saveLayout(old string, live []hyprMon, ids map[string]string, ultra, panels
 // them can only touch one (gap or overlap on the other). An output with no
 // saved line yet gets one from live first; one that is dark and never saved is
 // skipped. Changes one number, not a snapshot: whatever else is on screen
-// (powersave Hz, duo rotation) stays out of the file.
+// (powersave Hz, archangel rotation) stays out of the file.
 func scaleLayout(content string, live []hyprMon, ids map[string]string, output, scale string) (string, error) {
 	if f, err := strconv.ParseFloat(scale, 64); err != nil || f <= 0 {
 		return "", fmt.Errorf("scale: %q is not a positive number", scale)
@@ -371,8 +371,8 @@ func monSave(e monEnv) error {
 	}
 	old, _ := os.ReadFile(file)
 	// a missing or empty state file means normal, as in monRules
-	held := readOr(filepath.Join(e.run, "duo/rotation"), "normal") != "normal" ||
-		readOr(filepath.Join(e.run, "duo/mode"), "stacked") != "stacked"
+	held := readOr(filepath.Join(e.run, "archangel/rotation"), "normal") != "normal" ||
+		readOr(filepath.Join(e.run, "archangel/mode"), "stacked") != "stacked"
 	ultra := readOr(filepath.Join(e.run, "ultrasave"), "") == "1"
 	if err := writeLayout(file, saveLayout(string(old), live, ids, ultra, held)); err != nil {
 		return err

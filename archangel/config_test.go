@@ -145,8 +145,27 @@ func TestConfigHexStrings(t *testing.T) {
 
 func realCfgDir() string { return filepath.Join("..", ".config", "archangel") }
 
-func TestConfigRealFilesMatchGoConstants(t *testing.T) {
-	for host, want := range monDefaults {
+// What the Go tables held before the config replaced them. The yaml files in
+// .config/archangel must keep producing exactly these (monitors-legacy.lua
+// still has its own copy, and the parity tests in monconf_test.go compare
+// against it).
+func TestConfigRealFilesMatchOldTables(t *testing.T) {
+	type out struct{ mode, pos, scale string }
+	oldDefaults := map[string]map[string]out{
+		"binstar": {
+			"eDP-1": {"2880x1800@120", "0x0", "1.5"},
+			"eDP-2": {"2880x1800@120", "0x1200", "1.5"},
+		},
+		"dellstar": {
+			"eDP-1": {"preferred", "0x0", "1"},
+		},
+		"legion": {
+			"eDP-1":   {"preferred", "-1920x0", "1"},
+			"DVI-I-1": {"preferred", "0x0", "1"},
+			"DVI-I-2": {"preferred", "2560x0", "1"},
+		},
+	}
+	for host, want := range oldDefaults {
 		c := mustLoad(t, realCfgDir(), host)
 		if len(c.Mon.Defaults) != len(want) {
 			t.Errorf("%s: %d defaults, want %d", host, len(c.Mon.Defaults), len(want))
@@ -162,26 +181,45 @@ func TestConfigRealFilesMatchGoConstants(t *testing.T) {
 	if !c.Has("mon") || !c.Has("input") {
 		t.Errorf("binstar sections: %v", c.on)
 	}
-	if len(c.Mon.Rotation) != len(monRotation) {
-		t.Errorf("rotation: %d entries, want %d", len(c.Mon.Rotation), len(monRotation))
+	oldRotation := map[string]CfgRotation{
+		"normal":    {Transform: "0"},
+		"bottom-up": {"2", "0x1200", "0x0"},
+		"left-up":   {"1", "1200x0", "0x0"},
+		"right-up":  {"3", "0x0", "1200x0"},
 	}
-	for name, r := range monRotation {
-		if got := c.Mon.Rotation[name]; got != (CfgRotation{r.tf, r.top, r.bottom}) {
+	if len(c.Mon.Rotation) != len(oldRotation) {
+		t.Errorf("rotation: %d entries, want %d", len(c.Mon.Rotation), len(oldRotation))
+	}
+	for name, r := range oldRotation {
+		if got := c.Mon.Rotation[name]; got != r {
 			t.Errorf("rotation %s: got %+v want %+v", name, got, r)
 		}
 	}
 	k := c.Input.DuoKbd
-	if !k.Enabled || k.Vendor != kbVendor || k.Product != kbProduct || k.ProductBT != kbProductBT {
+	if !k.Enabled || k.Vendor != "0b05" || k.Product != "1bf2" || k.ProductBT != "1bf3" {
 		t.Errorf("duo kbd: %+v", k)
 	}
 	if !reflect.DeepEqual(c.Mon.Panels, []string{"eDP-1", "eDP-2"}) || !c.Mon.Autorotate ||
-		!reflect.DeepEqual(c.Mon.Rules, []CfgRule{{Off: "eDP-2", WhileUSB: kbVendor + ":" + kbProduct}}) {
+		!reflect.DeepEqual(c.Mon.Rules, []CfgRule{{Off: "eDP-2", WhileUSB: "0b05:1bf2"}}) {
 		t.Errorf("panels/rules/autorotate: %+v", c.Mon)
+	}
+	// the old bstep: 5% steps, 1% steps at or below 5, never fully off
+	oldBstep := func(pct int, up bool) int {
+		if up {
+			if pct < 5 {
+				return pct + 1
+			}
+			return pct + 5
+		}
+		if pct <= 5 {
+			return pct - 1
+		}
+		return pct - 5
 	}
 	for pct := 1; pct <= 100; pct++ {
 		for _, up := range []bool{true, false} {
-			if got, want := c.Mon.Brightness.Next(pct, up), bstep(pct, up); got != want {
-				t.Fatalf("bstep(%d,%v): config %d, code %d", pct, up, got, want)
+			if got, want := c.Mon.Brightness.Next(pct, up), oldBstep(pct, up); got != want {
+				t.Fatalf("bstep(%d,%v): config %d, old code %d", pct, up, got, want)
 			}
 		}
 	}

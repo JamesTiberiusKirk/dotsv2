@@ -18,8 +18,8 @@ __pycache__/
 .config/gtk-3.0/settings.ini
 .config/gtk-4.0/settings.ini
 
-# duo daemon: built by `go build` in duo/, deployed via the host manifest
-duo/duo
+# archangel daemon: built by `go build` in archangel/, deployed via the host manifest
+archangel/archangel
 
 # makepkg artefacts (pkgbuilds/)
 pkgbuilds/*/src/

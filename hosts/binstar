@@ -49,6 +49,7 @@
 # config
 .config/alacritty
 .config/gtk-3.0
+.config/archangel
 .config/gtmux
 .config/hypr
 .config/themes

@@ -72,15 +72,15 @@ Singleton {
     // binstar is the Zenbook Duo: two panels, a sub-screen to toggle and an
     // accelerometer. Everywhere else those controls have nothing to drive.
     readonly property bool isDuo: hostname === "binstar"
-    // duo(1) is installed here: its daemon (`duo watch`) publishes every
+    // archangel(1) is installed here: its daemon (`archangel watch`) publishes every
     // backlight and external monitor, so brightness comes from its state file
     // instead of the sysfs probe below. Not the same as isDuo: deathstar runs
     // the daemon for its DDC monitors and has none of the Duo hardware.
-    property bool duoDaemon: false
+    property bool hostDaemon: false
     Process {
         running: true
-        command: ["sh", "-c", "test -x ~/go/bin/duo"]
-        onExited: code => root.duoDaemon = code === 0
+        command: ["sh", "-c", "test -x ~/go/bin/archangel"]
+        onExited: code => root.hostDaemon = code === 0
     }
 
     // Backlights, as [{ name, label, pct }]. Filtered to nodes backed by a DRM
@@ -96,7 +96,7 @@ Singleton {
             "[ -n \"$1\" ] && { readlink -f \"$d\" | grep -q '/drm/card' || continue; };" +
             "echo \"$(basename $d) $(cat $d/brightness) $(cat $d/max_brightness)\"; done; };" +
             "out=$(list drm); [ -n \"$out\" ] || out=$(list); echo \"$out\";" +
-            "echo \"sync $(cat ${XDG_STATE_HOME:-$HOME/.local/state}/duo/brightness-sync 2>/dev/null || echo on)\""]
+            "echo \"sync $(cat ${XDG_STATE_HOME:-$HOME/.local/state}/archangel/brightness-sync 2>/dev/null || echo on)\""]
         stdout: StdioCollector {
             onStreamFinished: {
                 const devs = [];
@@ -122,7 +122,7 @@ Singleton {
     function blRank(name) {
         return name === "intel_backlight" || name === "amdgpu_bl0" || name === "acpi_video0" ? 0 : 1;
     }
-    // The Duo's panels are physically stacked and duo(1) already addresses them
+    // The Duo's panels are physically stacked and archangel(1) already addresses them
     // as top/bottom, so the connector name would be a second vocabulary for the
     // same two things. Elsewhere: the connector name, or a positional fallback.
     function blLabel(name, i) {
@@ -132,7 +132,7 @@ Singleton {
         if (name === "intel_backlight" || name === "amdgpu_bl0") return "eDP-1";
         return i === 0 ? "screen" : "screen " + (i + 1);
     }
-    // panels locked together (duo owns the flag; the brightness keys honour it)
+    // panels locked together (archangel owns the flag; the brightness keys honour it)
     property bool brightnessSync: true
     // What the panel renders. Locked, the panels hold one value between them, so
     // two sliders would be two views of the same number — drag either and the
@@ -142,18 +142,18 @@ Singleton {
     // External DDC monitors as [{ name: connector, pct }], kept OUT of
     // `backlights` on purpose: `backlight` (the bar % and OSD) reads
     // backlights[0], and the lock-collapse below counts internal panels — an
-    // external in that array would hijack both. Enumerated by `duo brightness
+    // external in that array would hijack both. Enumerated by `archangel mon bright
     // ext`, which is a ddcutil detect (seconds), so only on panel open, never
     // on a heartbeat and never after a write (that would rebuild the slider
     // Repeater mid-drag — the trap monitors/backlights both warn about).
     // On the Duo the daemon reads them instead (duoState below); this probe is
-    // the fallback for a host without `duo watch`.
+    // the fallback for a host without `archangel watch`.
     property var externals: []
     property string extRaw: ""
     Process {
         id: extProbe
         running: false
-        command: ["sh", "-c", "~/go/bin/duo brightness ext 2>/dev/null"]
+        command: ["sh", "-c", "~/go/bin/archangel mon bright ext 2>/dev/null"]
         stdout: StdioCollector {
             onStreamFinished: {
                 if (text === root.extRaw) return; // identical: don't rebuild
@@ -177,11 +177,11 @@ Singleton {
     }
 
     // Locked, every monitor tracks one value, so one "brightness" row writes
-    // them all (target "all" → duo pushes both panels + every external).
+    // them all (target "all" → archangel pushes both panels + every external).
     // Unlocked, one row per internal panel then one per external.
     readonly property var brightnessRows: (brightnessSync && (backlights.length + externals.length) > 1)
         // no internal panel (desktop): the row stands for the externals alone
-        ? [{ name: root.duoDaemon ? "all" : backlights[0].name, label: "brightness",
+        ? [{ name: root.hostDaemon ? "all" : backlights[0].name, label: "brightness",
              pct: (backlights[0] ?? externals[0]).pct, off: false }]
         : backlights.map(d => ({
             name: d.name, label: d.label, pct: d.pct,
@@ -202,39 +202,39 @@ Singleton {
         Quickshell.execDetached([Quickshell.env("HOME") + "/.scripts/hl-run"].concat(argv));
     }
 
-    // Writes go through duo on the Duo so the sync flag and the OSD stay
+    // Writes go through archangel on the Duo so the sync flag and the OSD stay
     // coherent with the hardware keys; elsewhere brightnessctl (common.txt)
     // is already installed and does the one thing needed.
     function setBrightness(dev, pct) {
         // "all" (locked) and a connector name (an external) both go straight to
-        // duo, which owns the panels' sysfs and the externals' coalescing.
+        // archangel, which owns the panels' sysfs and the externals' coalescing.
         if (dev === "all" || isExternal(dev)) {
-            Quickshell.execDetached(["sh", "-c", "~/go/bin/duo brightness set " + pct + " " + dev]);
+            Quickshell.execDetached(["sh", "-c", "~/go/bin/archangel mon bright set " + pct + " " + dev]);
             return;
         }
         if (isDuo)
-            Quickshell.execDetached(["sh", "-c", "~/go/bin/duo brightness set " + pct
+            Quickshell.execDetached(["sh", "-c", "~/go/bin/archangel mon bright set " + pct
                 + " " + (dev === "card1-eDP-2-backlight" ? "bottom" : "top")]);
         else
             Quickshell.execDetached(["brightnessctl", "-d", dev, "set", pct + "%"]);
     }
     function setBrightnessSync(on) {
         brightnessSync = on;
-        Quickshell.execDetached(["sh", "-c", "~/go/bin/duo brightness sync " + (on ? "on" : "off")]);
+        Quickshell.execDetached(["sh", "-c", "~/go/bin/archangel mon bright sync " + (on ? "on" : "off")]);
     }
 
-    // sub-screen (eDP-2) and accelerometer follow — Duo only, duo(1) owns both.
+    // sub-screen (eDP-2) and accelerometer follow — Duo only, archangel(1) owns both.
     // "monitors all": a mirrored output is absent from the plain monitors list
     // even though it is enabled, which reported the sub screen as off.
     property bool subScreen: true
     property bool autoRotate: false
     function setSubScreen(on) {
         subScreen = on;
-        Quickshell.execDetached(["sh", "-c", "~/go/bin/duo screen " + (on ? "on" : "off")]);
+        Quickshell.execDetached(["sh", "-c", "~/go/bin/archangel mon screen " + (on ? "on" : "off")]);
     }
     function setAutoRotate(on) {
         autoRotate = on;
-        Quickshell.execDetached(["sh", "-c", "~/go/bin/duo autorotate " + (on ? "on" : "off")]);
+        Quickshell.execDetached(["sh", "-c", "~/go/bin/archangel mon autorotate " + (on ? "on" : "off")]);
     }
 
     // ---- monitor scale ----
@@ -273,7 +273,7 @@ Singleton {
     // the row holding keyboard focus, mid-gesture.
     function setScale(name, s) {
         Quickshell.execDetached(["sh", "-c",
-            "~/go/bin/duo mon scale " + name + " " + s]);
+            "~/go/bin/archangel mon scale " + name + " " + s]);
         monReadback.restart();
     }
     // Give the modeset time to land before reading the scale back.
@@ -283,7 +283,7 @@ Singleton {
     // reassigned wholesale, which resets the Repeater and destroys every slider
     // delegate — mid-drag that deletes the MouseArea out from under the gesture.
     // Nothing is lost by holding still: while the panel is open the user is the
-    // one writing brightness, and the duo state probe forks hyprctl+jq that
+    // one writing brightness, and the archangel state probe forks hyprctl+jq that
     // nothing reads when it is closed.
     property bool panelPopout: false     // written by the normal popouts
     property bool lcarsPanel: false      // written by LCARS (quickshell-lcars/LiveData.qml)
@@ -364,40 +364,40 @@ Singleton {
     }
     function poll() {
         monProbe.running = true;
-        if (root.duoDaemon) {
+        if (root.hostDaemon) {
             // the daemon owns the i2c bus: it re-detects and re-reads the
             // externals (seconds), then rewrites the state file once more
-            Quickshell.execDetached(["sh", "-c", "~/go/bin/duo brightness refresh"]);
+            Quickshell.execDetached(["sh", "-c", "~/go/bin/archangel mon bright refresh"]);
             root.applyDuoState(true);
         } else {
             blProbe.running = true;
         }
     }
     Timer {
-        interval: 2000; running: !root.panelOpen && !root.duoDaemon; repeat: true; triggeredOnStart: true
+        interval: 2000; running: !root.panelOpen && !root.hostDaemon; repeat: true; triggeredOnStart: true
         onTriggered: blProbe.running = true
     }
 
     // ---- Duo: the daemon's state file ----
-    // `duo watch` looks at the hardware (dock, keyboard level, bottom panel,
+    // `archangel watch` looks at the hardware (dock, keyboard level, bottom panel,
     // autorotate, every backlight and external) and rewrites
-    // $XDG_RUNTIME_DIR/duo/state only when something differs; see duo/publish.go.
+    // $XDG_RUNTIME_DIR/archangel/state only when something differs; see archangel/publish.go.
     // This replaces four timers that each forked a shell every 2-5s.
     //
     // Slider rows are only rebuilt while the panel is closed (or when the set
     // of monitors changes): reassigning backlights/externals destroys the
     // Repeater's delegates, so doing it on every write would delete the slider
     // out from under a drag. The one exception is the re-read poll() asks for
-    // on open: duo bumps "refreshed N" when it lands (seconds later), and only
+    // on open: archangel bumps "refreshed N" when it lands (seconds later), and only
     // that number moving — never our own slider writes — rebuilds open rows.
     property int duoRefreshed: -1
     FileView {
         id: duoState
-        path: root.duoDaemon ? Quickshell.env("XDG_RUNTIME_DIR") + "/duo/state" : ""
+        path: root.hostDaemon ? Quickshell.env("XDG_RUNTIME_DIR") + "/archangel/state" : ""
         watchChanges: true
         onFileChanged: reload()
         onLoaded: root.applyDuoState(false)
-        // qs and duo both start at login; until duo's first write there is no
+        // qs and archangel both start at login; until archangel's first write there is no
         // file to watch, so keep knocking
         onLoadFailed: duoStateRetry.restart()
     }
@@ -438,26 +438,26 @@ Singleton {
     }
 
     // Zenbook Duo keyboard backlight. The firmware exposes no readable node, so
-    // the level is whatever duo(1) last set (it pushes via the osd ipc handler);
+    // the level is whatever archangel(1) last set (it pushes via the osd ipc handler);
     // duoKbd just tracks whether the keyboard is docked at all.
     property int kbdBacklight: 0
     property bool duoKbd: false
-    // "<docked> <level> <bottom-screen>" — level comes from duo's runtime file so
+    // "<docked> <level> <bottom-screen>" — level comes from archangel's runtime file so
     // a quickshell restart picks the real value back up instead of guessing 0.
-    // Only on a host without `duo watch`; on the Duo the state file
+    // Only on a host without `archangel watch`; on the Duo the state file
     // (applyDuoState) carries all three.
     Process {
         id: duoKbdProbe
         command: ["sh", "-c",
             "grep -lx 1bf2 /sys/bus/usb/devices/*/idProduct >/dev/null 2>&1 && p=1 || p=0;" +
-            "echo \"$p $(cat ${XDG_RUNTIME_DIR:-/tmp}/duo-kbd-backlight 2>/dev/null || echo 0)" +
-            " $(~/go/bin/duo screen status 2>/dev/null || echo -)\""]
+            "echo \"$p $(cat ${XDG_RUNTIME_DIR:-/tmp}/archangel-kbd-backlight 2>/dev/null || echo 0)" +
+            " $(~/go/bin/archangel mon screen status 2>/dev/null || echo -)\""]
         stdout: SplitParser {
             onRead: data => {
                 const f = data.trim().split(/\s+/);
                 root.duoKbd = f[0] === "1";
                 root.kbdBacklight = Number(f[1]) || 0;
-                // "-" on a host with no duo binary: leave subScreen alone rather
+                // "-" on a host with no archangel binary: leave subScreen alone rather
                 // than reporting a panel that does not exist as switched off
                 if (f[2] === "on" || f[2] === "off") root.subScreen = f[2] === "on";
             }

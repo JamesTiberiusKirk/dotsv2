@@ -1,7 +1,7 @@
 -- LEGACY: the Lua implementation of the monitor rules. monitors.lua is now a
--- shim that prefers `duo mon conf --hypr` (duo/monconf.go, a port of this file)
+-- shim that prefers `archangel mon conf --hypr` (archangel/monconf.go, a port of this file)
 -- and falls back to this one. Also the dry run outside Hyprland, and the
--- reference duo's tests compare against (duo/monconf_test.go). Deleted at the
+-- reference archangel's tests compare against (archangel/monconf_test.go). Deleted at the
 -- archangel cutover.
 --
 -- The one place screen state becomes hl.monitor rules. Nothing else emits them.
@@ -14,9 +14,9 @@
 -- Inputs, one owner each:
 --   kernel     which connectors are connected, each monitor's EDID identity,
 --              the lid switch
---   layout     ~/.local/state/hypr/layouts/<profile>   duo mon save|scale
---   duo        ~/.local/state/duo/screen-override,
---              $XDG_RUNTIME_DIR/duo/{mode,rotation}     duo (Zenbook Duo only)
+--   layout     ~/.local/state/hypr/layouts/<profile>   archangel mon save|scale
+--   archangel  ~/.local/state/archangel/screen-override,
+--              $XDG_RUNTIME_DIR/archangel/{mode,rotation}     archangel (Zenbook Duo only)
 --   powersave  $XDG_RUNTIME_DIR/ultrasave{,-modes}     .scripts/powersave
 --
 -- Never calls hyprctl: during a reload Hyprland is busy running this file, so a
@@ -30,7 +30,7 @@ local HOME = os.getenv("HOME")
 local STATE = os.getenv("XDG_STATE_HOME") or (HOME .. "/.local/state")
 local RUN = os.getenv("XDG_RUNTIME_DIR") or "/tmp"
 local STORE = STATE .. "/hypr/layouts"
--- prefix for the kernel paths, so duo's tests can run this against a fake machine
+-- prefix for the kernel paths, so archangel's tests can run this against a fake machine
 local ROOT = os.getenv("MONITORS_ROOT") or ""
 
 local function slurp(path)
@@ -144,7 +144,7 @@ for _, o in ipairs(outputs) do
     rules[o.conn] = { mode = r.mode, pos = r.pos, scale = r.scale, transform = r.transform or 0 }
 end
 
--- Zenbook Duo: duo decides the two panels' power, mirroring and rotation.
+-- Zenbook Duo: archangel decides the two panels' power, mirroring and rotation.
 -- Rotation is not a per-panel transform: turning the machine turns the stack,
 -- so stacked-on-top becomes side by side. Positions are logical px at scale 1.5
 -- (1920x1200 landscape, 1200x1920 portrait). Sides as observed on the machine:
@@ -159,7 +159,7 @@ local ROTATION = {
 local function docked()
     -- the pogo-pin keyboard is USB 0b05:1bf2 while it covers eDP-2 (over
     -- bluetooth it is 1bf3, which covers nothing). Vendor and product from the
-    -- same device dir, as duo/watch.go docked() does.
+    -- same device dir, as archangel/watch.go docked() does.
     local p = io.popen([[
         for d in ]] .. ROOT .. [[/sys/bus/usb/devices/*/; do
             [ "$(cat "$d/idVendor" 2>/dev/null)" = 0b05 ] &&
@@ -175,14 +175,14 @@ end
 local bottomOff = false
 if rules["eDP-1"] and rules["eDP-2"] then
     local top, bottom = rules["eDP-1"], rules["eDP-2"]
-    -- a manual `duo screen on|off` (or a layout preset) latches an override;
+    -- a manual `archangel screen on|off` (or a layout preset) latches an override;
     -- without one the panel follows the keyboard
-    local want = value(STATE .. "/duo/screen-override")
+    local want = value(STATE .. "/archangel/screen-override")
     if want ~= "on" and want ~= "off" then want = docked() and "off" or "on" end
     bottomOff = want == "off"
 
-    local mode = value(RUN .. "/duo/mode") or "stacked"
-    local rot = ROTATION[value(RUN .. "/duo/rotation") or "normal"] or ROTATION.normal
+    local mode = value(RUN .. "/archangel/mode") or "stacked"
+    local rot = ROTATION[value(RUN .. "/archangel/rotation") or "normal"] or ROTATION.normal
     if rot.tf ~= 0 then
         top.transform, bottom.transform = rot.tf, rot.tf
         top.pos, bottom.pos = rot.top, rot.bottom
@@ -225,7 +225,7 @@ if lid then
     end
 end
 
--- connector -> identity for duo mon save|scale, so there is one EDID
+-- connector -> identity for archangel mon save|scale, so there is one EDID
 -- parser, not two
 local map = io.open(RUN .. "/hypr-monitors", "w")
 if map then

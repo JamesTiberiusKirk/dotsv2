@@ -66,7 +66,7 @@ done
 # ---- login shell: zsh (arrives with the package pass; useradd left bash) ----
 [ "$(getent passwd "$USER" | cut -d: -f7)" = /usr/bin/zsh ] || sudo chsh -s /usr/bin/zsh "$USER"
 
-# ---- groups: video = backlight sysfs, input = hidraw (duo's kbd handshake), docker = socket ----
+# ---- groups: video = backlight sysfs, input = hidraw (archangel's kbd handshake), docker = socket ----
 for g in video input docker; do
   getent group "$g" >/dev/null || continue   # pkg missing -> group missing, don't abort
   id -nG "$USER" | grep -qw "$g" || sudo usermod -aG "$g" "$USER"
@@ -75,9 +75,9 @@ done
 # ---- dots-link: build + link this host's manifest (go comes from the package pass) ----
 export PATH=$PATH:$HOME/go/bin
 (cd "$DOTS" && make install)
-# duo: the host daemon (brightness and monitor rules everywhere, the Duo's own
+# archangel: the host daemon (brightness and monitor rules everywhere, the Duo's own
 # hardware on binstar). Every host: shared hypr and quickshell files call it.
-(cd "$DOTS" && make install-duo)
+(cd "$DOTS" && make install-archangel)
 # DOTS_HOST: in the install chroot the kernel hostname is still the live ISO's
 # ---- ssh: authorized_keys from GitHub ----
 # sshd here is keys-only (see system/etc/runit/sv/sshd/run), so this file is the
@@ -162,7 +162,7 @@ fi
 # ---- hyprland plugins (best effort — needs hyprland headers/session) ----
 # Skipped on binstar for the same reason hypr/scripts/load-plugins.sh bails
 # there: hyprglass stops layer surfaces (the quickshell bar) rendering at all on
-# an output with a transform, so the bar vanishes when duo(1) rotates to
+# an output with a transform, so the bar vanishes when archangel(1) rotates to
 # portrait. Without this guard a plain install.sh rerun re-enables and loads it.
 if [ "$HOST" != binstar ] && command -v hyprpm >/dev/null; then
   hyprpm add https://github.com/hyprnux/hyprglass || true

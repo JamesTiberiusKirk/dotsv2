@@ -191,10 +191,10 @@ reg("", {
     { "XF86AudioLowerVolume",  dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),   "Volume down", { locked = true, repeating = true } },
     { "XF86AudioMute",         dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),  "Mute",        { locked = true, repeating = true } },
     { "XF86AudioMicMute",      dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),"Mute mic",    { locked = true, repeating = true } },
-    -- duo (repo: duo/) drives every panel backlight on the host + the OSD;
+    -- archangel (repo: archangel/) drives every panel backlight on the host + the OSD;
     -- same 5%/1%-near-bottom stepping the old brightnessctl one-liner had
-    { "XF86MonBrightnessUp",   dsp.exec_cmd("~/go/bin/duo brightness up"),   "Brightness up",   { locked = true, repeating = true } },
-    { "XF86MonBrightnessDown", dsp.exec_cmd("~/go/bin/duo brightness down"), "Brightness down", { locked = true, repeating = true } },
+    { "XF86MonBrightnessUp",   dsp.exec_cmd("~/go/bin/archangel mon bright up"),   "Brightness up",   { locked = true, repeating = true } },
+    { "XF86MonBrightnessDown", dsp.exec_cmd("~/go/bin/archangel mon bright down"), "Brightness down", { locked = true, repeating = true } },
     { "XF86AudioNext",         dsp.exec_cmd("playerctl next"),       "Next track",  { locked = true } },
     { "XF86AudioPause",        dsp.exec_cmd("playerctl play-pause"), "Play/pause",  { locked = true } },
     { "XF86AudioPlay",         dsp.exec_cmd("playerctl play-pause"), "Play/pause",  { locked = true } },
@@ -205,7 +205,7 @@ reg("", {
 -- lid itself and darkens the built-in panels while it is shut with an external
 -- plugged in. Locked: it has to fire on the lock screen too. Not in reg(): a
 -- switch is not a key, it does not belong in the cheatsheet.
-hl.bind("switch:Lid Switch", dsp.exec_cmd("~/go/bin/duo mon apply --settle"), { locked = true })
+hl.bind("switch:Lid Switch", dsp.exec_cmd("~/go/bin/archangel mon apply --settle"), { locked = true })
 
 -- ============================ SUBMAPS ============================
 

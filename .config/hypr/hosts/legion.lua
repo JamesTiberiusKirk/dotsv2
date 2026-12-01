@@ -9,6 +9,6 @@ hl.env("NVD_BACKEND", "direct")
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 
 -- Every screen rule comes from monitors.lua. The panel-left-of-two-screens
--- arrangement is this host's default there (duo/monconf.go monDefaults,
--- mirrored in monitors-legacy.lua); arrange and `duo mon save` to change it.
+-- arrangement is this host's default there (archangel/monconf.go monDefaults,
+-- mirrored in monitors-legacy.lua); arrange and `archangel mon save` to change it.
 dofile(os.getenv("HOME") .. "/.config/hypr/monitors.lua")

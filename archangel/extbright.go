@@ -8,12 +8,12 @@ package main
 // (binds.lua: repeating = true) and the slider commits every 50ms while
 // dragging, so a naive "write per event" both lags and corrupts.
 //
-// The fix is a single owner. `duo watch` already runs one-per-session, so the
+// The fix is a single owner. `archangel watch` already runs one-per-session, so the
 // daemon carries a goroutine that owns every external: requests arrive on a
 // unix socket, land in a desired-value map, and one worker applies the latest
 // value per monitor, draining anything that queued during a slow write. That
 // makes it last-value-wins by construction — no cross-process flock protocol,
-// no lost final value. The CLI (`duo brightness ...`) is a thin client that
+// no lost final value. The CLI (`archangel mon bright ...`) is a thin client that
 // fires an intent at the socket and returns immediately; if no daemon is
 // listening it writes ddcutil directly as a best-effort fallback.
 //
@@ -25,6 +25,7 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -32,6 +33,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // extMon is one DDC-capable external monitor.
@@ -48,7 +50,7 @@ func extSocketPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "duo-bright.sock"), nil
+	return filepath.Join(dir, "archangel-bright.sock"), nil
 }
 
 // extCachePath is the connector list the CLI reads to know which externals
@@ -59,7 +61,7 @@ func extCachePath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "duo-externals"), nil
+	return filepath.Join(dir, "archangel-externals"), nil
 }
 
 // ---- detection ----
@@ -149,7 +151,7 @@ func ddcSet(bus, pct int) error {
 		"setvcp", "--noverify", vcpBrightness, strconv.Itoa(pct)).Run()
 }
 
-// ---- daemon (runs inside `duo watch`) ----
+// ---- daemon (runs inside `archangel watch`) ----
 
 type extServer struct {
 	mu   sync.Mutex
@@ -173,7 +175,7 @@ type extReq struct {
 	osd     bool // a key press: ping the OSD with the applied value
 }
 
-// extSrv is the daemon's server, nil outside `duo watch` (and until extServe
+// extSrv is the daemon's server, nil outside `archangel watch` (and until extServe
 // has built it). The watch loop queues a refresh on it when a connector comes
 // or goes; publish reads the applied values off it.
 var extSrv *extServer
@@ -278,7 +280,7 @@ func (s *extServer) worker() {
 			refresh = true // value unknown (failed read): re-read, do not step from -1
 			return
 		}
-		desired[r.conn] = clampPct(bstep(cur, r.step > 0))
+		desired[r.conn] = clampPct(cfg().Mon.Brightness.Next(cur, r.step > 0))
 	}
 	for r := range s.reqs {
 		absorb(r)
@@ -341,6 +343,7 @@ func (s *extServer) worker() {
 //	set <connector> <pct>
 //	step <connector> up|down
 //	refresh            re-detect and re-read every external (panel open)
+//	dpms on|off        screen power (dpms.go); the client waits for it
 //	publish            rewrite the state file now (a CLI just changed something)
 //
 // Fire-and-forget: the client writes a line and closes. Errors are logged, not
@@ -377,11 +380,21 @@ func (s *extServer) handle(c net.Conn) {
 	sc := bufio.NewScanner(c)
 	for sc.Scan() {
 		f := strings.Fields(sc.Text())
+		if len(f) == 2 && f[0] == "dpms" {
+			// the one request that is not fire-and-forget: the client waits for
+			// the close, so hypridle's before_sleep_cmd does not return (and let
+			// the machine sleep) before the screens are off
+			if err := dpmsDo(realMonEnv(), f[1]); err != nil {
+				logf("dpms: %v", err)
+			}
+			return
+		}
 		if len(f) == 1 {
 			switch f[0] {
 			case "refresh":
 				s.reqs <- extReq{refresh: true}
 			case "publish":
+				kTouch() // a CLI just changed screens (screen, layout): let it land
 				publish()
 			}
 			continue
@@ -409,7 +422,7 @@ func (s *extServer) handle(c net.Conn) {
 	}
 }
 
-// ---- client (the `duo brightness` CLI) ----
+// ---- client (the `archangel mon bright` CLI) ----
 
 // extSend delivers one line to the daemon. Returns an error if no daemon is
 // listening, so the caller can fall back to a direct (uncoalesced) write.
@@ -427,9 +440,33 @@ func extSend(line string) error {
 	return err
 }
 
+// extAsk is extSend for a request that must finish before the caller goes on:
+// it waits for the daemon to close the connection. daemon is false when nobody
+// is listening (the caller then does the work itself); err is then nil.
+func extAsk(line string) (daemon bool, err error) {
+	path, err := extSocketPath()
+	if err != nil {
+		return false, nil
+	}
+	c, err := net.Dial("unix", path)
+	if err != nil {
+		return false, nil
+	}
+	defer c.Close()
+	if _, err := fmt.Fprintln(c, line); err != nil {
+		return true, err
+	}
+	// a settle is 15s at most; past that the daemon is stuck, not slow
+	c.SetReadDeadline(time.Now().Add(60 * time.Second))
+	if _, err := io.Copy(io.Discard, c); err != nil {
+		return true, fmt.Errorf("daemon did not finish %q: %v", line, err)
+	}
+	return true, nil
+}
+
 // extSetPct pushes an absolute percent to one external, via the daemon when it
 // is up and directly otherwise. The direct path is best-effort and unthrottled:
-// it only runs with no `duo watch`, where nothing is repeating fast anyway.
+// it only runs with no `archangel watch`, where nothing is repeating fast anyway.
 func extSetPct(conn string, pct int) {
 	if extSend(fmt.Sprintf("set %s %d", conn, clampPct(pct))) == nil {
 		return
@@ -451,7 +488,7 @@ func extStep(conn string, up bool) {
 			if m.pct < 0 {
 				return // failed read: stepping from -1 would land on 1%
 			}
-			pct := clampPct(bstep(m.pct, up))
+			pct := clampPct(cfg().Mon.Brightness.Next(m.pct, up))
 			extWriteDirect(conn, pct)
 			osdBrightness(pct)
 			return

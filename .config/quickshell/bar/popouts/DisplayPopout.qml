@@ -145,7 +145,7 @@ Popout {
 
         // nothing to lock together with a single controllable display
         ToggleRow {
-            visible: Sys.duoDaemon && (Sys.backlights.length + Sys.externals.length) > 1
+            visible: Sys.hostDaemon && (Sys.backlights.length + Sys.externals.length) > 1
             label: "lock together"
             checked: Sys.brightnessSync
             onToggled: v => Sys.setBrightnessSync(v)

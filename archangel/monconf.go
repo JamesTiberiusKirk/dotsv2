@@ -1,6 +1,6 @@
 package main
 
-// `duo mon conf`: what every connected screen should be doing right now, as
+// `archangel mon conf`: what every connected screen should be doing right now, as
 // Hyprland monitor rules. A port of the logic that lived in
 // .config/hypr/monitors.lua (kept as monitors-legacy.lua until the cutover);
 // monitors.lua is now a shim that runs this and loads the output.
@@ -8,13 +8,13 @@ package main
 // PURE on purpose. It reads kernel files and state files and prints. It never
 // talks to the daemon and never calls hyprctl: Hyprland is busy running the
 // shim while this runs, so either would wait on Hyprland waiting on us.
-// The one write is the connector -> identity map, which `duo mon save|scale` and
+// The one write is the connector -> identity map, which `archangel mon save|scale` and
 // the LCARS shell read; it does not take the layouts lock.
 //
 // Inputs, one owner each:
 //   kernel     which connectors are connected, each monitor's EDID, the lid
-//   layout     $XDG_STATE_HOME/hypr/layouts/<profile>   duo mon save|scale
-//   duo        $XDG_STATE_HOME/duo/screen-override, $XDG_RUNTIME_DIR/duo/{mode,rotation}
+//   layout     $XDG_STATE_HOME/hypr/layouts/<profile>   archangel mon save|scale
+//   archangel        $XDG_STATE_HOME/archangel/screen-override, $XDG_RUNTIME_DIR/archangel/{mode,rotation}
 //   powersave  $XDG_RUNTIME_DIR/ultrasave{,-modes}
 
 import (
@@ -34,6 +34,15 @@ type monEnv struct {
 	state string // $XDG_STATE_HOME
 	run   string // $XDG_RUNTIME_DIR
 	host  string
+	cfg   *Config // nil = the process-wide one (cfg())
+}
+
+// conf is the config this env reads rules from.
+func (e monEnv) conf() *Config {
+	if e.cfg != nil {
+		return e.cfg
+	}
+	return cfg()
 }
 
 func realMonEnv() monEnv {
@@ -53,7 +62,7 @@ func realMonEnv() monEnv {
 	if host == "" {
 		host = "unknown"
 	}
-	return monEnv{root: os.Getenv("MONITORS_ROOT"), state: state, run: run, host: host}
+	return monEnv{root: os.Getenv("MONITORS_ROOT"), state: state, run: run, host: host, cfg: cfg()}
 }
 
 // monRule is one screen's rule. scale and transform stay as the text they were
@@ -70,37 +79,10 @@ type monRule struct {
 
 type monOutput struct{ conn, id string }
 
-// Layout used when a monitor has no saved line, keyed by host then connector.
-// Built-in panels are keyed by connector (see monIdentity), so these match.
-var monDefaults = map[string]map[string]monRule{
-	"binstar": {
-		// logical px: 1800 / 1.5 = 1200
-		"eDP-1": {mode: "2880x1800@120", pos: "0x0", scale: "1.5"},
-		"eDP-2": {mode: "2880x1800@120", pos: "0x1200", scale: "1.5"},
-	},
-	// pinned at scale 1 so a reload does not fall back to DPI auto-scale (1.5)
-	"dellstar": {
-		"eDP-1": {mode: "preferred", pos: "0x0", scale: "1"},
-	},
-	// the panel left of two DisplayLink screens
-	"legion": {
-		"eDP-1":   {mode: "preferred", pos: "-1920x0", scale: "1"},
-		"DVI-I-1": {mode: "preferred", pos: "0x0", scale: "1"},
-		"DVI-I-2": {mode: "preferred", pos: "2560x0", scale: "1"},
-	},
-}
+// Layout used when a monitor has no saved line comes from the host's config
+// (mon.defaults, keyed by connector). Built-in panels are keyed by connector
+// (see monIdentity), so these match. Anything not listed gets monFallback.
 var monFallback = monRule{mode: "preferred", pos: "auto", scale: "1"}
-
-// Zenbook Duo: rotation is not a per-panel transform. Turning the machine turns
-// the stack, so stacked-on-top becomes side by side. Positions are logical px
-// at scale 1.5. Sides as observed on the machine: with the left edge up, the
-// panel that was on top lands on the RIGHT.
-var monRotation = map[string]struct{ tf, top, bottom string }{
-	"normal":    {tf: "0"},
-	"bottom-up": {tf: "2", top: "0x1200", bottom: "0x0"},
-	"left-up":   {tf: "1", top: "1200x0", bottom: "0x0"},
-	"right-up":  {tf: "3", top: "0x0", bottom: "1200x0"},
-}
 
 var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
 
@@ -239,7 +221,9 @@ func monRules(e monEnv) ([]monRule, []monOutput, string) {
 	for _, o := range outs {
 		r, ok := saved[o.id]
 		if !ok {
-			if r, ok = monDefaults[e.host][o.conn]; !ok {
+			if d, found := e.conf().Mon.Defaults[o.conn]; found {
+				r = monRule{mode: d.Mode, pos: d.Position, scale: d.Scale}
+			} else {
 				r = monFallback
 			}
 		}
@@ -250,34 +234,43 @@ func monRules(e monEnv) ([]monRule, []monOutput, string) {
 		rules[o.conn] = &r
 	}
 
-	// Zenbook Duo: duo decides the two panels' power, mirroring and rotation.
-	bottomOff := false
-	if top, bottom := rules["eDP-1"], rules["eDP-2"]; top != nil && bottom != nil {
-		// a manual `duo screen on|off` (or a layout preset) latches an override;
-		// without one the panel follows the keyboard
-		want := readOr(filepath.Join(e.state, "duo/screen-override"), "")
-		if want != "on" && want != "off" {
-			// the pogo-pin keyboard is USB 0b05:1bf2 while it covers eDP-2
-			want = map[bool]string{true: "off", false: "on"}[usbPresent(e.root, kbVendor, kbProduct)]
-		}
-		bottomOff = want == "off"
+	// Zenbook Duo: archangel decides the two panels' power, mirroring and
+	// rotation. Only on a host whose config names the two panels (mon.panels).
+	bottomOff, bottomConn := false, ""
+	if p := e.conf().Mon.Panels; len(p) == 2 {
+		if top, bottom := rules[p[0]], rules[p[1]]; top != nil && bottom != nil {
+			bottomConn = p[1]
+			// a manual `archangel mon screen on|off` (or a layout preset) latches an
+			// override; without one the panel follows the keyboard (mon.rules)
+			want := readOr(filepath.Join(e.state, "archangel/screen-override"), "")
+			if want != "on" && want != "off" {
+				want = "on"
+				for _, r := range e.conf().Mon.Rules {
+					if v, pr, ok := strings.Cut(r.WhileUSB, ":"); ok && r.Off == p[1] && usbPresent(e.root, v, pr) {
+						want = "off"
+					}
+				}
+			}
+			bottomOff = want == "off"
 
-		mode := readOr(filepath.Join(e.run, "duo/mode"), "stacked")
-		rot, ok := monRotation[readOr(filepath.Join(e.run, "duo/rotation"), "normal")]
-		if !ok {
-			rot = monRotation["normal"]
-		}
-		if rot.tf != "0" {
-			top.transform, bottom.transform = rot.tf, rot.tf
-			top.pos, bottom.pos = rot.top, rot.bottom
-		} else {
-			top.transform, bottom.transform = "0", "0"
-		}
-		if mode == "mirror-flip" {
-			top.transform = "2" // tent mode: the top panel faces whoever sits across
-		}
-		if mode == "mirror" || mode == "mirror-flip" {
-			bottom.mirror = "eDP-1"
+			mode := readOr(filepath.Join(e.run, "archangel/mode"), "stacked")
+			rotTable := e.conf().Mon.Rotation
+			rot, ok := rotTable[readOr(filepath.Join(e.run, "archangel/rotation"), "normal")]
+			if !ok {
+				rot = rotTable["normal"]
+			}
+			if rot.Transform != "" && rot.Transform != "0" {
+				top.transform, bottom.transform = rot.Transform, rot.Transform
+				top.pos, bottom.pos = rot.Top, rot.Bottom
+			} else {
+				top.transform, bottom.transform = "0", "0"
+			}
+			if mode == "mirror-flip" {
+				top.transform = "2" // tent mode: the top panel faces whoever sits across
+			}
+			if mode == "mirror" || mode == "mirror-flip" {
+				bottom.mirror = p[0]
+			}
 		}
 	}
 
@@ -309,7 +302,7 @@ func monRules(e monEnv) ([]monRule, []monOutput, string) {
 	out := make([]monRule, 0, len(outs))
 	for _, o := range outs {
 		r := *rules[o.conn]
-		if (o.conn == "eDP-2" && bottomOff) || (clamshell && strings.HasPrefix(o.conn, "eDP")) {
+		if (bottomOff && o.conn == bottomConn) || (clamshell && strings.HasPrefix(o.conn, "eDP")) {
 			r = monRule{output: o.conn, disabled: true}
 		}
 		out = append(out, r)
@@ -364,9 +357,9 @@ func (r monRule) hypr() (string, error) {
 
 // hyprOK is the last line of `mon conf --hypr`. The shim only loads output
 // that ends with it, so a run killed halfway (timeout) is never half applied.
-const hyprOK = "-- duo mon conf: ok"
+const hyprOK = "-- archangel mon conf: ok"
 
-// writeMonMap records connector -> identity for duo mon save|scale
+// writeMonMap records connector -> identity for archangel mon save|scale
 // and the LCARS shell, so there is one EDID parser, not two.
 func writeMonMap(e monEnv, outs []monOutput, profile string) {
 	var b strings.Builder
@@ -375,36 +368,6 @@ func writeMonMap(e monEnv, outs []monOutput, profile string) {
 		fmt.Fprintf(&b, "%s %s\n", o.conn, o.id)
 	}
 	os.WriteFile(filepath.Join(e.run, "hypr-monitors"), []byte(b.String()), 0644)
-}
-
-func monCmd(args []string) error {
-	a := func(i int) string {
-		if len(args) > i {
-			return args[i]
-		}
-		return ""
-	}
-	switch a(0) {
-	case "apply":
-		// no daemon needed: startup runs this before the daemon may be up.
-		// --settle is the old no-argument script: wait out a moving connected
-		// set, apply, check for a stuck monitor.
-		if a(1) == "--settle" {
-			monSettleApply(realMonEnv(), "duo mon apply --settle")
-			return nil
-		}
-		return monApply(realMonEnv())
-	case "save":
-		return monSave(realMonEnv())
-	case "scale":
-		if a(1) == "" || a(2) == "" {
-			return fmt.Errorf("mon scale: want <output> <scale>")
-		}
-		return monScale(realMonEnv(), a(1), a(2))
-	case "conf":
-		return monConf(a(1))
-	}
-	return fmt.Errorf("mon: want conf [--hypr]|apply [--settle]|save|scale <output> <scale>, got %q", a(0))
 }
 
 func monConf(flag string) error {

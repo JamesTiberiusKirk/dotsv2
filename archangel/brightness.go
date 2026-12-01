@@ -76,13 +76,13 @@ func allExternals(action, val string) error {
 	case "set":
 		n, err := strconv.Atoi(val)
 		if err != nil {
-			return fmt.Errorf("set: want a percent, got %q", val)
+			return fmt.Errorf("mon bright set: want a percent, got %q", val)
 		}
 		for _, c := range conns {
 			extSetPct(c, n)
 		}
 	default:
-		return fmt.Errorf("brightness: want up|down|get|set|sync|ext, got %q", action)
+		return fmt.Errorf("mon bright: want up|down|get|set|sync|ext, got %q", action)
 	}
 	return nil
 }
@@ -125,7 +125,7 @@ func brightnessCmd(action, val, target string) error {
 			fmt.Println(map[bool]string{true: "on", false: "off"}[brightnessSync()])
 			return nil
 		}
-		return fmt.Errorf("brightness sync: want on|off|status, got %q", val)
+		return fmt.Errorf("mon bright sync: want on|off|status, got %q", val)
 
 	case "refresh":
 		// the daemon owns the i2c bus: queue it there, never run ddcutil here
@@ -150,16 +150,16 @@ func brightnessCmd(action, val, target string) error {
 		pct, err := brightnessPct()
 		switch action {
 		case "up":
-			pct = bstep(pct, true)
+			pct = cfg().Mon.Brightness.Next(pct, true)
 		case "down":
-			pct = bstep(pct, false)
+			pct = cfg().Mon.Brightness.Next(pct, false)
 		case "set":
 			pct, err = strconv.Atoi(val)
 			if err != nil {
-				return fmt.Errorf("set: want a percent, got %q", val)
+				return fmt.Errorf("mon bright set: want a percent, got %q", val)
 			}
 		default:
-			return fmt.Errorf("brightness: want up|down|get|set|sync|ext, got %q", action)
+			return fmt.Errorf("mon bright: want up|down|get|set|sync|ext, got %q", action)
 		}
 		if err != nil {
 			return err
@@ -190,11 +190,11 @@ func brightnessCmd(action, val, target string) error {
 		case "set":
 			n, err := strconv.Atoi(val)
 			if err != nil {
-				return fmt.Errorf("set: want a percent, got %q", val)
+				return fmt.Errorf("mon bright set: want a percent, got %q", val)
 			}
 			extSetPct(target, n)
 		default:
-			return fmt.Errorf("brightness: want up|down|get|set|sync|ext, got %q", action)
+			return fmt.Errorf("mon bright: want up|down|get|set|sync|ext, got %q", action)
 		}
 		return nil // external OSD: the daemon pings it after applying a step
 	}
@@ -203,7 +203,7 @@ func brightnessCmd(action, val, target string) error {
 		if target == "all" {
 			return allExternals(action, val)
 		}
-		return fmt.Errorf("brightness: no internal panel and %q is not a connected monitor", target)
+		return fmt.Errorf("mon bright: no internal panel and %q is not a connected monitor", target)
 	}
 
 	pct, err := pctOfTarget(target)
@@ -213,16 +213,16 @@ func brightnessCmd(action, val, target string) error {
 
 	switch action {
 	case "up":
-		pct = bstep(pct, true)
+		pct = cfg().Mon.Brightness.Next(pct, true)
 	case "down":
-		pct = bstep(pct, false)
+		pct = cfg().Mon.Brightness.Next(pct, false)
 	case "set":
 		pct, err = strconv.Atoi(val)
 		if err != nil {
-			return fmt.Errorf("set: want a percent, got %q", val)
+			return fmt.Errorf("mon bright set: want a percent, got %q", val)
 		}
 	default:
-		return fmt.Errorf("brightness: want up|down|get|set|sync|ext, got %q", action)
+		return fmt.Errorf("mon bright: want up|down|get|set|sync|ext, got %q", action)
 	}
 
 	pct = min(max(pct, 1), 100)
@@ -249,22 +249,6 @@ func osdBrightness(pct int) {
 	if cmd.Start() == nil {
 		go cmd.Wait()
 	}
-}
-
-// bstep is the shared key-step feel: 5% steps, 1% steps near the bottom, never
-// fully off. Internal panels and externals both step through it so the two feel
-// identical under the brightness keys.
-func bstep(pct int, up bool) int {
-	if up {
-		if pct < 5 {
-			return pct + 1
-		}
-		return pct + 5
-	}
-	if pct <= 5 {
-		return pct - 1
-	}
-	return pct - 5
 }
 
 // applyAll is the locked write: both internal panels via sysfs (instant) and
@@ -328,7 +312,7 @@ func apply(pct int, target string) error {
 		writePct(botBL, pct)
 		return nil
 	}
-	return fmt.Errorf("brightness: want top|bottom|both, got %q", target)
+	return fmt.Errorf("mon bright: want top|bottom|both, got %q", target)
 }
 
 func pctOfTarget(target string) (int, error) {

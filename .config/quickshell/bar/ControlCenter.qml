@@ -325,7 +325,7 @@ Popout {
             sub: Sys.kbdBacklight === 0 ? "off" : Sys.kbdBacklight + "/3"
             on: Sys.kbdBacklight > 0
             // same cycle as the bar cell: off, 1, 2, 3, off
-            toggle: () => Quickshell.execDetached(["sh", "-c", "~/go/bin/duo kbd backlight " + ((Sys.kbdBacklight + 1) % 4)])
+            toggle: () => Quickshell.execDetached(["sh", "-c", "~/go/bin/archangel input kbd backlight " + ((Sys.kbdBacklight + 1) % 4)])
         }
         Tile {
             name: "bluetooth"

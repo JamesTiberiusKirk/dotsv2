@@ -34,7 +34,7 @@ func kbdCmd(action, val string) error {
 	case "backlight":
 		n, err := strconv.Atoi(val)
 		if err != nil || n < 0 || n > 3 {
-			return fmt.Errorf("backlight: want 0-3, got %q", val)
+			return fmt.Errorf("input kbd backlight: want 0-3, got %q", val)
 		}
 		if err := setKbdBacklight(n); err != nil {
 			return err
@@ -44,7 +44,7 @@ func kbdCmd(action, val string) error {
 		exec.Command("qs", "ipc", "call", "osd", "kbd", strconv.Itoa(n)).Run()
 		return nil
 	}
-	return fmt.Errorf("kbd: want handshake|backlight, got %q", action)
+	return fmt.Errorf("input kbd: want handshake|backlight, got %q", action)
 }
 
 // setKbdBacklight sends the level to the keyboard and nothing else: no
@@ -68,7 +68,7 @@ func kbdHandshake() error {
 			return nil
 		}
 	}
-	return fmt.Errorf("handshake: %w", err)
+	return fmt.Errorf("input kbd handshake: %w", err)
 }
 
 // withKbdDevice opens the keyboard's vendor hidraw node — the one whose report
@@ -111,8 +111,9 @@ func findKbdHidraw() (string, error) {
 // vendor channel works on both — so anything Fn-related must accept either.
 func isKbdUevent(uevent string) bool {
 	u := strings.ToUpper(uevent)
-	for _, p := range []string{kbProduct, kbProductBT} {
-		if strings.Contains(u, strings.ToUpper(p)) {
+	k := cfg().Input.DuoKbd
+	for _, p := range []string{k.Product, k.ProductBT} {
+		if p != "" && strings.Contains(u, strings.ToUpper(p)) {
 			return true
 		}
 	}
@@ -156,7 +157,7 @@ func kbdLevelPath() string {
 	if dir == "" {
 		dir = os.TempDir()
 	}
-	return filepath.Join(dir, "duo-kbd-backlight")
+	return filepath.Join(dir, "archangel-kbd-backlight")
 }
 
 func kbdLevel() int {
@@ -182,7 +183,7 @@ func readKbdKeys() {
 	}
 	f, err := os.Open(node)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "duo: keyboard keys:", err)
+		fmt.Fprintln(os.Stderr, "archangel: keyboard keys:", err)
 		return
 	}
 	defer f.Close()

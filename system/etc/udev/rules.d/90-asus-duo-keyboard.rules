@@ -1,4 +1,4 @@
-# Zenbook Duo detachable keyboard. duo(1) needs its hidraw node to send the ASUS
+# Zenbook Duo detachable keyboard. archangel(1) needs its hidraw node to send the ASUS
 # init handshake that turns the Fn/media layer on, to read the brightness and
 # backlight keys (they never reach the input layer), and to set the backlight.
 #

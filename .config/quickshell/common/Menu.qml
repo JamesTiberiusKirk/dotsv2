@@ -69,7 +69,7 @@ Singleton {
     })
 
     readonly property var items: {
-        const duo = root.home + "/go/bin/duo";
+        const archangel = root.home + "/go/bin/archangel";
         const rows = scriptRows();
 
         if (Sys.isDuo) {
@@ -78,21 +78,21 @@ Singleton {
                 { path: "display/sub screen " + mark(Sys.subScreen), icon: "television", run: () => Sys.setSubScreen(!Sys.subScreen) },
                 { path: "display/auto-rotate " + mark(Sys.autoRotate), icon: "refresh", run: () => Sys.setAutoRotate(!Sys.autoRotate) },
                 { path: "display/brightness lock " + mark(Sys.brightnessSync), icon: "white-balance-sunny", run: () => Sys.setBrightnessSync(!Sys.brightnessSync) },
-                { path: "display/rotate/normal", icon: "arrow-up", cmd: duo + " rotate normal" },
-                { path: "display/rotate/left-up", icon: "rotate-left", cmd: duo + " rotate left-up" },
-                { path: "display/rotate/right-up", icon: "rotate-right", cmd: duo + " rotate right-up" },
-                { path: "display/rotate/bottom-up", icon: "arrow-down", cmd: duo + " rotate bottom-up" },
-                { path: "display/layout/stacked", icon: "view-sequential", cmd: duo + " layout stacked" },
-                { path: "display/layout/mirror", icon: "monitor-multiple", cmd: duo + " layout mirror" },
-                { path: "display/layout/mirror-flip", icon: "flip-horizontal", cmd: duo + " layout mirror-flip" },
-                { path: "display/layout/top-only", icon: "monitor", cmd: duo + " layout top-only" });
+                { path: "display/rotate/normal", icon: "arrow-up", cmd: archangel + " mon rotate normal" },
+                { path: "display/rotate/left-up", icon: "rotate-left", cmd: archangel + " mon rotate left-up" },
+                { path: "display/rotate/right-up", icon: "rotate-right", cmd: archangel + " mon rotate right-up" },
+                { path: "display/rotate/bottom-up", icon: "arrow-down", cmd: archangel + " mon rotate bottom-up" },
+                { path: "display/layout/stacked", icon: "view-sequential", cmd: archangel + " mon layout stacked" },
+                { path: "display/layout/mirror", icon: "monitor-multiple", cmd: archangel + " mon layout mirror" },
+                { path: "display/layout/mirror-flip", icon: "flip-horizontal", cmd: archangel + " mon layout mirror-flip" },
+                { path: "display/layout/top-only", icon: "monitor", cmd: archangel + " mon layout top-only" });
         }
 
         // Records what is on screen as this monitor set's saved layout
         // (~/.local/state/hypr/layouts/). No "arrange" editor: nwg-displays
         // writes a monitors.conf the lua config never reads, then reloads,
         // which re-applies the saved layout — it could never change anything.
-        rows.push({ path: "display/save arrangement", icon: "view-grid", cmd: root.home + "/go/bin/duo mon save" });
+        rows.push({ path: "display/save arrangement", icon: "view-grid", cmd: root.home + "/go/bin/archangel mon save" });
 
         rows.push(
             { path: "display/glass " + mark(Sys.glassOn), icon: "palette", run: () => Sys.setLook("glass", !Sys.glassOn) },

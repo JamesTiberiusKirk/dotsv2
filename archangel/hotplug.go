@@ -5,7 +5,7 @@ package main
 // without a listener nothing reacts to plugging a monitor in: a new output
 // lands wherever Hyprland auto-placed it, and awww paints it black (it never
 // back-fills the image it shows everywhere else). This is the listener, a
-// goroutine of `duo watch`.
+// goroutine of `archangel watch`.
 //
 // The decisions (which lines count, when a burst is over, when the kernel's
 // connected set has held still, whether to ignore it all) are plain functions
@@ -110,7 +110,7 @@ func connectedSet(root string) string {
 // anyDark reports whether any output has DPMS off. DPMS off makes the dock
 // drop the HDMI monitor, which arrives as a monitorremoved. Re-applying the
 // layout then modesets every output and wakes the screens. So hotplug is
-// ignored while any output is dark; idle's on-resume re-applies once the
+// ignored while any output is dark; `archangel mon dpms on` re-applies once the
 // screens come back.
 func anyDark(mons []hyprMon) bool {
 	for _, m := range mons {
@@ -167,7 +167,7 @@ func checkStuck(e monEnv, caller string) {
 		drm.WriteString(filepath.Base(d) + " " + read(d+"/status") + " " + read(d+"/enabled") + " " + modes + "\n")
 	}
 	put("drm", drm.String())
-	put("duo.log", tailLines(logPath(), 300))
+	put("archangel.log", tailLines(logPath(), 300))
 	exec.Command("notify-send", "-u", "critical", "monitor stuck",
 		stuck+"\nreplug its cable, or restart Hyprland\nlogs: "+snap).Run()
 }
@@ -185,15 +185,28 @@ func tailLines(path string, n int) string {
 	return joinLines(lines)
 }
 
+// hotplugIgnored: our own record of "turned off on purpose" first, and
+// hyprctl only when there is none. The record is ours and cannot lie; hyprctl
+// has been caught lying about screen state (2026-09-22: it said on while the
+// kernel had the screen off). It stays as the fallback for screens that went
+// dark without us (a dock dropping out, a DPMS set by something else).
+func hotplugIgnored() bool {
+	if screensOff() {
+		return true
+	}
+	mons, err := liveMonitors(false)
+	return err == nil && anyDark(mons)
+}
+
 // hotplugReact is what one plug or unplug costs: settle, apply, stuck check,
 // then repaint. --current re-applies the wallpaper in use to every output,
 // cold (no transition), which is the only way the new one stops being black.
 func hotplugReact(e monEnv) {
-	if mons, err := liveMonitors(false); err == nil && anyDark(mons) {
-		logf("hotplug: ignored, an output has DPMS off")
+	if hotplugIgnored() {
+		logf("hotplug: ignored, screens are off")
 		return
 	}
-	monSettleApply(e, "duo watch hotplug")
+	monSettleApply(e, "archangel watch hotplug")
 	wp := filepath.Join(os.Getenv("HOME"), ".scripts/menu/common/wallpaper.sh")
 	if err := exec.Command("timeout", "30", wp, "--current").Run(); err != nil {
 		logf("hotplug: wallpaper: %v", err)
@@ -203,6 +216,7 @@ func hotplugReact(e monEnv) {
 // monSettleApply is what the old layout shell script did with no argument: wait for the
 // connected set to hold still, apply, then check for a stuck monitor.
 func monSettleApply(e monEnv, caller string) {
+	defer kSettling()() // the kernel check stays out until this is over
 	secs, ok := settled(func() string { return connectedSet(e.root) }, time.Sleep, settleStill, settleMax)
 	if !ok {
 		logf("hotplug: connected set still moving after %ds, applying anyway", secs)

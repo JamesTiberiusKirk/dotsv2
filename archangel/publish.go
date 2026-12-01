@@ -12,7 +12,7 @@ import (
 // The state file quickshell watches instead of polling. Before it, the shell
 // forked a shell every 2-5s per question (backlight, dock, keyboard level,
 // bottom screen, autorotate) and ran ddcutil behind the daemon's back on panel
-// open. Now `duo watch` is the one that looks, and it rewrites this file only
+// open. Now `archangel watch` is the one that looks, and it rewrites this file only
 // when something differs; Sys.qml reacts to the change.
 //
 // One "key value..." line per fact:
@@ -25,9 +25,10 @@ import (
 //	bl <device> <pct>      internal backlight, primary panel first
 //	ext <connector> <pct>  external DDC monitor, as last applied/read
 //	refreshed N            bumped by each re-detect + re-read of the externals
+//	screens on|off         off = turned off on purpose (dpms.go), not Hyprland's say-so
 //
 // Everything here is a file read: no hyprctl, no ddcutil, so the 1s tick can
-// call it for free. Changes made by a separate `duo` CLI process show up on
+// call it for free. Changes made by a separate `archangel` CLI process show up on
 // that tick, or at once when the CLI pokes the daemon (notifyDaemon).
 
 var (
@@ -39,8 +40,14 @@ func statePublishPath() string { return runtimePath("state") }
 
 func publish() {
 	var b strings.Builder
-	fmt.Fprintf(&b, "docked %s\n", onOff(docked()))
-	fmt.Fprintf(&b, "kbdlevel %d\n", kbdLevel())
+	// no input section: constants, nothing read (the shell expects the lines)
+	kb := cfg().InputOn()
+	fmt.Fprintf(&b, "docked %s\n", onOff(kb && docked()))
+	lvl := 0
+	if kb {
+		lvl = kbdLevel()
+	}
+	fmt.Fprintf(&b, "kbdlevel %d\n", lvl)
 	// the kernel's view, not Hyprland's: no fork, and it is the truth
 	fmt.Fprintf(&b, "bottom %s\n", onOff(read("/sys/class/drm/card1-eDP-2/enabled") == "enabled"))
 	fmt.Fprintf(&b, "autorotate %s\n", onOff(autoRotate()))
@@ -62,6 +69,7 @@ func publish() {
 			fmt.Fprintf(&b, "ext %s %d\n", c, vals[c])
 		}
 	}
+	fmt.Fprintf(&b, "screens %s\n", onOff(!screensOff()))
 
 	pubMu.Lock()
 	defer pubMu.Unlock()
@@ -76,7 +84,7 @@ func publish() {
 	pubLast = b.String()
 }
 
-// notifyDaemon asks a running `duo watch` to publish now, so a CLI change
+// notifyDaemon asks a running `archangel watch` to publish now, so a CLI change
 // (keys, slider, menu) reaches the bar at once instead of on the next tick.
 // No daemon: nothing is watching the file either, so nothing to do.
 func notifyDaemon() { extSend("publish") }

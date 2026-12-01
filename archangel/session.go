@@ -7,9 +7,9 @@ import (
 	"syscall"
 )
 
-// One `duo watch` per Hyprland session, and none that outlive their session.
+// One `archangel watch` per Hyprland session, and none that outlive their session.
 //
-// Both halves come from the same incident: a `duo watch` started on Sep 22 was
+// Both halves come from the same incident: a `archangel watch` started on Sep 22 was
 // still running on Sep 25, three days after its Hyprland had exited. It could
 // not reach its dead socket, so every 5s reassert failed and spammed the log —
 // but it shared `screen-override` and the log file with the live instance, so
@@ -55,13 +55,13 @@ func lockSession() (*os.File, error) {
 	if !sessionAlive() {
 		return nil, fmt.Errorf("session socket is gone, refusing to start")
 	}
-	f, err := os.OpenFile(filepath.Join(dir, ".duo-watch.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	f, err := os.OpenFile(filepath.Join(dir, ".archangel-watch.lock"), os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return nil, err
 	}
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		f.Close()
-		return nil, fmt.Errorf("another duo watch already holds this session")
+		return nil, fmt.Errorf("another archangel watch already holds this session")
 	}
 	return f, nil
 }

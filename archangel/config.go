@@ -1,6 +1,6 @@
 package main
 
-// Config loader for the host daemon (archangel). Nothing calls it yet.
+// Config loader for the host daemon (archangel). main.go loads it once per process.
 //
 // Files: <dir>/common.yaml, then <dir>/<hostname>.yaml on top. Host wins.
 // Maps merge key by key, recursively. Lists and scalars are replaced whole.
@@ -29,6 +29,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"gopkg.in/yaml.v3"
 )
@@ -42,6 +43,26 @@ type Config struct {
 
 // Has reports whether a top-level section ("mon", "input") is switched on.
 func (c *Config) Has(section string) bool { return c.on[section] }
+
+// InputOn is whether the daemon does any keyboard work (the Duo's detachable
+// keyboard): the input section is present and duo_kbd is enabled.
+func (c *Config) InputOn() bool { return c.Has("input") && c.Input.DuoKbd.Enabled }
+
+// theCfg is the process-wide config, set once by main (setCfg). Code that has
+// an env struct (monEnv) carries it there; the rest calls cfg().
+var theCfg atomic.Pointer[Config]
+
+func setCfg(c *Config) { theCfg.Store(c) }
+
+// cfg is the loaded config, or the built-in defaults when none was loaded
+// (tests, or a daemon whose config was broken).
+func cfg() *Config {
+	if c := theCfg.Load(); c != nil {
+		return c
+	}
+	d := cfgDefaults()
+	return &d
+}
 
 type CfgMon struct {
 	// Used when a monitor has no saved layout, keyed by connector.

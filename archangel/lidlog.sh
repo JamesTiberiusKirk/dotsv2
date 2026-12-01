@@ -1,5 +1,5 @@
 #!/bin/sh
-# Diagnostic only — not part of the duo binary, not built by the Makefile.
+# Diagnostic only — not part of the archangel binary, not built by the Makefile.
 # lidlog — leave this running, close/open the lid, read the log.
 # Prints a line whenever any of these change, plus a line when the wall clock
 # jumps (which is the only honest proof the machine was actually asleep:
@@ -15,7 +15,7 @@ lid()  { cat /proc/acpi/button/lid/*/state 2>/dev/null | awk '{print $2}'; }
 succ() { cat /sys/power/suspend_stats/success 2>/dev/null; }
 fail() { cat /sys/power/suspend_stats/fail 2>/dev/null; }
 hw()   { cat /sys/power/suspend_stats/total_hw_sleep 2>/dev/null; }
-bl()   { cat "${XDG_RUNTIME_DIR:-/tmp}/duo-kbd-backlight" 2>/dev/null || echo -; }
+bl()   { cat "${XDG_RUNTIME_DIR:-/tmp}/archangel-kbd-backlight" 2>/dev/null || echo -; }
 say()  { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*"; }
 
 pl=$(lid) pk=$(kbd) pb=$(bl) ps=$(succ) pf=$(fail) ph=$(hw) pt=$(date +%s)

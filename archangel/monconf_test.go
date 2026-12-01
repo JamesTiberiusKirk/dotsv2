@@ -12,7 +12,7 @@ import (
 )
 
 // The gate for moving the monitor rules from Lua to Go: on every fake machine
-// below, `duo mon conf` must print what monitors-legacy.lua prints. The Lua is
+// below, `archangel mon conf` must print what monitors-legacy.lua prints. The Lua is
 // the measured, working reference (it ran every host for months), so a
 // difference is a bug in the port. Skipped without a `lua` binary.
 
@@ -26,7 +26,12 @@ type fakeMachine struct {
 
 func newMachine(t *testing.T, host string) *fakeMachine {
 	d := t.TempDir()
-	m := &fakeMachine{t: t, env: monEnv{root: d + "/root", state: d + "/state", run: d + "/run", host: host}}
+	// the repo's own yaml, picked by hostname: yaml + Go must equal the legacy Lua
+	c, err := loadConfig(realCfgDir(), host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &fakeMachine{t: t, env: monEnv{root: d + "/root", state: d + "/state", run: d + "/run", host: host, cfg: c}}
 	for _, p := range []string{m.env.root + "/sys/class/drm", m.env.state, m.env.run} {
 		if err := os.MkdirAll(p, 0755); err != nil {
 			t.Fatal(err)
@@ -211,34 +216,34 @@ func TestMonConfMatchesLegacyLua(t *testing.T) {
 		"duo, docked but override on": func(t *testing.T) *fakeMachine {
 			m := duo(t)
 			m.usb(1, "0b05", "1bf2")
-			m.write(m.env.state+"/duo/screen-override", "on\n")
+			m.write(m.env.state+"/archangel/screen-override", "on\n")
 			return m
 		},
 		"duo, lifted but override off": func(t *testing.T) *fakeMachine {
 			m := duo(t)
-			m.write(m.env.state+"/duo/screen-override", "off\n")
+			m.write(m.env.state+"/archangel/screen-override", "off\n")
 			return m
 		},
 		"duo, rotated left-up": func(t *testing.T) *fakeMachine {
 			m := duo(t)
-			m.write(m.env.run+"/duo/rotation", "left-up")
+			m.write(m.env.run+"/archangel/rotation", "left-up")
 			return m
 		},
 		"duo, rotated bottom-up, mirror": func(t *testing.T) *fakeMachine {
 			m := duo(t)
-			m.write(m.env.run+"/duo/rotation", "bottom-up")
-			m.write(m.env.run+"/duo/mode", "mirror")
+			m.write(m.env.run+"/archangel/rotation", "bottom-up")
+			m.write(m.env.run+"/archangel/mode", "mirror")
 			return m
 		},
 		"duo, mirror-flip, tent mode": func(t *testing.T) *fakeMachine {
 			m := duo(t)
-			m.write(m.env.run+"/duo/mode", "mirror-flip")
+			m.write(m.env.run+"/archangel/mode", "mirror-flip")
 			return m
 		},
 		"duo, unknown rotation and empty mode file": func(t *testing.T) *fakeMachine {
 			m := duo(t)
-			m.write(m.env.run+"/duo/rotation", "sideways")
-			m.write(m.env.run+"/duo/mode", "")
+			m.write(m.env.run+"/archangel/rotation", "sideways")
+			m.write(m.env.run+"/archangel/mode", "")
 			return m
 		},
 		"duo, powersave modes": func(t *testing.T) *fakeMachine {
@@ -315,6 +320,11 @@ func TestMonConfMatchesLegacyLuaHere(t *testing.T) {
 		t.Skip("no drm connectors")
 	}
 	e := realMonEnv()
+	c, err := loadConfig(realCfgDir(), e.host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.cfg = c
 	e.root = ""
 	// the Lua writes the identity map into the runtime dir; keep that out of the live one
 	e.run = t.TempDir()
@@ -349,8 +359,8 @@ func TestHyprOutputRefusesUnsafeText(t *testing.T) {
 	}
 }
 
-// The shim in .config/hypr/monitors.lua: it must apply duo's rules when duo
-// answers properly, and run the legacy file in every other case. A hung duo is
+// The shim in .config/hypr/monitors.lua: it must apply archangel rules when archangel
+// answers properly, and run the legacy file in every other case. A hung archangel is
 // the one that matters most: the shim runs on Hyprland's main thread.
 func TestShimFallsBackToLegacy(t *testing.T) {
 	for _, bin := range []string{"lua", "timeout"} {
@@ -364,23 +374,23 @@ func TestShimFallsBackToLegacy(t *testing.T) {
 	}
 	const good = `hl.monitor({ output = "DP-1", mode = "preferred", position = "auto", scale = 1, transform = 0, mirror = "none", disabled = false })`
 	cases := []struct {
-		name, duo, want string // duo: the fake binary's script, "" = not installed
+		name, bin, want string // bin: the fake binary's script, "" = not installed
 	}{
-		{"duo answers", "#!/bin/sh\necho '" + good + "'\necho '" + hyprOK + "'\n", "DP-1"},
-		{"duo not installed", "", "LEGACY"},
-		{"duo fails with no output", "#!/bin/sh\nexit 1\n", "LEGACY"},
-		{"duo cut short, no ok line", "#!/bin/sh\necho '" + good + "'\n", "LEGACY"},
-		{"duo prints broken lua", "#!/bin/sh\necho 'hl.monitor({ output = '\necho '" + hyprOK + "'\n", "LEGACY"},
-		{"duo hangs", "#!/bin/sh\nsleep 20\n", "LEGACY"},
+		{"archangel answers", "#!/bin/sh\necho '" + good + "'\necho '" + hyprOK + "'\n", "DP-1"},
+		{"archangel not installed", "", "LEGACY"},
+		{"archangel fails with no output", "#!/bin/sh\nexit 1\n", "LEGACY"},
+		{"archangel cut short, no ok line", "#!/bin/sh\necho '" + good + "'\n", "LEGACY"},
+		{"archangel prints broken lua", "#!/bin/sh\necho 'hl.monitor({ output = '\necho '" + hyprOK + "'\n", "LEGACY"},
+		{"archangel hangs", "#!/bin/sh\nsleep 20\n", "LEGACY"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			home := t.TempDir()
 			m := &fakeMachine{t: t}
 			m.write(home+"/.config/hypr/monitors-legacy.lua", `hl.monitor({ output = "LEGACY" })`)
-			if c.duo != "" {
-				m.write(home+"/go/bin/duo", c.duo)
-				os.Chmod(home+"/go/bin/duo", 0755)
+			if c.bin != "" {
+				m.write(home+"/go/bin/archangel", c.bin)
+				os.Chmod(home+"/go/bin/archangel", 0755)
 			}
 			m.write(home+"/harness.lua", `
 				local calls = {}

@@ -151,13 +151,33 @@ New files only: `duo/kcheck.go`, `duo/kcheck_test.go`.
 - Nothing calls it yet; card D wires it.
 - Checks: table tests over fake sysfs trees, including the 2026-09-22 ghost.
 
-### Card D: screen power and wiring the check (stage 5, after A and C)
+### Card D: screen power and wiring the check (stage 5). DONE, live on deathstar, uncommitted
+Applied 2026-12-01: `duo/dpms.go`, `duo/kwatch.go`. Added on review: the check
+never re-applies when every wanted screen is dark at once (someone else turned
+them off), and a record that says off while the kernel has had every screen on
+for two ticks is dropped (Hyprland wakes screens on input by itself). Seen live:
+off and on through the daemon, kernel and record agreeing. Not yet seen live: a
+real fault, wake from suspend.
+
 - `duo mon dpms on|off` through the daemon; `scripts/idle` generates hypridle
   lines that call it instead of `hyprctl dispatch` plus the layout script.
 - After every apply and every 5s: run card C's check, re-apply once, re-check,
   then one `notify-send`. No retry loop until something changes.
 
 ### Card E: rename and cutover (stage 6, last, after A to D)
+Split in two so the mechanical half can be checked by grep and tests alone:
+- **E1, rename only. DONE, live on deathstar, uncommitted.** State moved from
+  `~/.local/state/duo` to `archangel` on first start; old binary removed.
+  Was: **E1, rename only.** Directory, module, binary, state and socket paths (with a
+  one-time move of old state), every caller. CLI syntax unchanged.
+- **E2, on top of E1. DONE, live on deathstar, uncommitted.** Changed on review:
+  a broken config fails only `mon conf` (so the shim falls back); the daemon and
+  every other command warn and run on the built-in defaults.
+  Was: **E2, on top of E1.** The command tree from decision 5 and card B's config
+  wired in, replacing the hard-coded tables.
+`monitors-legacy.lua` stays until every host runs archangel: it is the fallback
+for a host that pulled but has not rebuilt, and the tests' reference.
+
 - `duo/` becomes `archangel/`; command tree from decision 5; card B's config
   wired in; state and socket paths renamed with a one-time move of old state.
 - Callers: `binds.lua`, `Sys.qml`, `Bar.qml`, `ControlCenter.qml`, `Menu.qml`,

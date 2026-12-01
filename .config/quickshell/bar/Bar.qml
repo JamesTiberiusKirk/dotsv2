@@ -974,7 +974,7 @@ Variants {
                             onClicked: {
                                 panel.closeIslandPopouts();
                                 Quickshell.execDetached(
-                                    ["sh", "-c", "~/go/bin/duo kbd backlight " + ((Sys.kbdBacklight + 1) % 4)]);
+                                    ["sh", "-c", "~/go/bin/archangel input kbd backlight " + ((Sys.kbdBacklight + 1) % 4)]);
                             }
                         }
                         FoldArea { name: "kbd" }
