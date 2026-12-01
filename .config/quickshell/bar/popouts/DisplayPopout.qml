@@ -17,8 +17,8 @@ import "../../common"
 // ---- display panel (click the backlight cell) ----
 // Built from what the machine actually has: one slider per DRM
 // backlight, the sync lock only when there are two to lock, and the
-// Duo-only rows only on the Duo. A desktop has no backlights at all,
-// so the trigger cell is hidden and this never opens.
+// Duo-only rows only on the Duo. A desktop has no backlights at all:
+// the screen tab is then just night light, plus idle and monitors.
 Popout {
     id: displayPopout
 

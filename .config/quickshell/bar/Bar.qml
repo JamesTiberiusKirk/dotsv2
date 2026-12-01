@@ -912,7 +912,8 @@ Variants {
                         leftPadding: Sys.isDuo ? 22 : 8
                         topSlot: Sys.isDuo ? 16 : 0
                         icon: Sys.isDuo ? "" : "white-balance-sunny"
-                        text: Math.round(Sys.backlight * 100) + "%"
+                        // no backlight (desktop): icon only, not "-100%"
+                        text: Sys.backlight >= 0 ? Math.round(Sys.backlight * 100) + "%" : ""
 
                         Item {
                             visible: Sys.isDuo

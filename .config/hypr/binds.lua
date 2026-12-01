@@ -287,9 +287,11 @@ hl.define_submap("popout", function()
     replay(false)
     hl.bind("escape", dsp.exec_cmd("qs ipc call popouts closeAll"))
     hl.bind("escape", dsp.submap("reset"))
-    -- any other key closes the popouts too, without eating the keystroke:
-    -- non_consuming lets it reach the focused window as usual
-    hl.bind("catchall", dsp.exec_cmd("qs ipc call popouts closeAll"), { non_consuming = true })
+    -- No catchall bind here. It used to close the popouts on any other key,
+    -- but on Hyprland 0.57.2 (seen 2026-12-01) catchall also fires on mouse
+    -- buttons: every click inside a popout closed it right after the click
+    -- landed. Esc and
+    -- click-away (the dismiss layer in quickshell bar/Bar.qml) still close.
 end)
 
 -- Launcher mode: entered by the launcher while it is open. The ALT nav layer

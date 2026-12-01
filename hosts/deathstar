@@ -27,6 +27,10 @@
 .scripts/random-wallpaper.sh
 .scripts/screenshot.sh
 .scripts/record.sh
+.scripts/hl-run
+.scripts/glass
+.scripts/powersave
+.scripts/lcars-hook.sh
 .scripts/sql-align-format
 .scripts/theme-apply
 .scripts/theme-from-wallpaper

@@ -26,6 +26,7 @@ pkgbuilds/*/src/
 pkgbuilds/*/pkg/
 pkgbuilds/*/*.pkg.tar*
 pkgbuilds/*/*.tar.xz
+pkgbuilds/*/*.tar.gz
 pkgbuilds/*/*.h
 pkgbuilds/*/*.cpp
 # git sources: makepkg clones them next to the PKGBUILD
