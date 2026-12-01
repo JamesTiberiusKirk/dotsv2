@@ -4,8 +4,8 @@ GO_DIRS := dots-link duo
 .PHONY: install install-duo build test vet fmt
 
 # Install onto $PATH via the Go toolchain (-> $GOBIN or ~/go/bin).
-# dots-link only — duo is installed per host with install-duo (install.sh does,
-# gated on hostname): binstar for the Duo hardware, deathstar for DDC brightness.
+# dots-link only. duo, the host daemon, is install-duo (install.sh runs both on
+# every Linux host).
 install:
 	cd dots-link && go install .
 

@@ -5,9 +5,6 @@
 -- exact state duo last set instead of resetting it.
 dofile(os.getenv("HOME") .. "/.config/hypr/monitors.lua")
 
--- duo (repo: duo/) — dock/undock watcher: eDP-2 off while the keyboard sits on it.
--- Logs to ~/.local/state/duo/log.
--- Also the target of the brightness binds (writes both panels). Session-scoped, no root.
-hl.on("hyprland.start", function()
-    hl.exec_cmd("~/go/bin/duo watch") -- Hyprland's PATH has no ~/go/bin
-end)
+-- duo (repo: duo/) is started for every host from base.lua. Here it is also
+-- the dock/undock watcher (eDP-2 off while the keyboard sits on it) and the
+-- target of the brightness binds. Logs to ~/.local/state/duo/log.

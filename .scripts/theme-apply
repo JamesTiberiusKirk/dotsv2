@@ -231,7 +231,7 @@ return {{
     # Re-apply only the generated colors, NOT a full `hyprctl reload`. A reload
     # re-runs the whole config, which reconfigures every output — and any
     # external monitor (no rule in hosts/<host>.lua, its layout lives in
-    # monitor-layout.sh's saved profile) snaps back to preferred/scale-1/no-
+    # the saved layout under ~/.local/state/hypr/layouts) snaps back to preferred/scale-1/no-
     # rotation on each theme or wallpaper switch. dofile re-runs colors.lua's
     # hl.config in place, touching borders/group colors and nothing else.
     run("hyprctl", "eval", 'dofile(os.getenv("HOME").."/.config/hypr/colors.lua") return ""')

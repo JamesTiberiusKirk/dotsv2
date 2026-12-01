@@ -273,10 +273,10 @@ Singleton {
     // the row holding keyboard focus, mid-gesture.
     function setScale(name, s) {
         Quickshell.execDetached(["sh", "-c",
-            "~/.config/hypr/scripts/monitor-layout.sh scale " + name + " " + s]);
+            "~/go/bin/duo mon scale " + name + " " + s]);
         monReadback.restart();
     }
-    // The script waits out the modeset before re-saving; read after that.
+    // Give the modeset time to land before reading the scale back.
     Timer { id: monReadback; interval: 1200; onTriggered: monProbe.running = true }
 
     // Polling stops while the panel is open. backlights is a plain array

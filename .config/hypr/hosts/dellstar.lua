@@ -1,3 +1,5 @@
 -- dellstar — intel laptop, Artix/runit.
--- Pin eDP-1 scale=1 so `hyprctl reload` doesn't fall back to DPI auto-scale (1.5).
-hl.monitor({ output = "eDP-1", mode = "preferred", position = "0x0", scale = 1 })
+-- Every screen rule comes from monitors.lua. The panel's pinned scale=1 (so a
+-- reload does not fall back to DPI auto-scale) is this host's default there:
+-- duo/monconf.go monDefaults, mirrored in monitors-legacy.lua.
+dofile(os.getenv("HOME") .. "/.config/hypr/monitors.lua")

@@ -56,6 +56,8 @@ func watch() error {
 	// at this socket and the worker applies the latest per monitor. See
 	// extbright.go for why a daemon rather than a per-process flock.
 	go extServe()
+	// Hotplug: settle, re-apply the layout, repaint the wallpaper. See hotplug.go.
+	go hotplugServe()
 	// At boot, duo watch starts on hyprland.start before USB has necessarily
 	// finished enumerating the pogo-pin keyboard — a snapshot taken too early
 	// reads undocked even when it's sitting docked, and since the state never

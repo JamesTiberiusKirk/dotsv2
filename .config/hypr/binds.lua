@@ -205,7 +205,7 @@ reg("", {
 -- lid itself and darkens the built-in panels while it is shut with an external
 -- plugged in. Locked: it has to fire on the lock screen too. Not in reg(): a
 -- switch is not a key, it does not belong in the cheatsheet.
-hl.bind("switch:Lid Switch", dsp.exec_cmd("~/.config/hypr/scripts/monitor-layout.sh"), { locked = true })
+hl.bind("switch:Lid Switch", dsp.exec_cmd("~/go/bin/duo mon apply --settle"), { locked = true })
 
 -- ============================ SUBMAPS ============================
 

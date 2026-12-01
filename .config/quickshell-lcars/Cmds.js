@@ -114,12 +114,12 @@ const ARM = 'T=$(date +%s); printf "%s %s %s\\n" "$T" "$KIND" "$TXT" > "$D/pendi
 function _armEnv() { return 'REV=' + shq(REVERT) + '; MONS=' + shq(MONS) + '; '; }
 function shq(t) { return "'" + String(t).replace(/'/g, "'\\''") + "'"; }
 const NAME = /^[\w-]+$/;
-// snapshot the layout file, arm the dead-man, then the stock script's `scale` (it changes the number and saves)
+// snapshot the layout file, arm the dead-man, then `duo mon scale` (it changes the number, shifts the neighbours and applies)
 function scaleApply(name, s) {
     const sh = SETUP + _armEnv() + 'p=$(sed -n "s/^profile //p" "${XDG_RUNTIME_DIR:-/tmp}/hypr-monitors" 2>/dev/null); [ -n "$p" ] || exit 1; ' +
         'rm -f "$D/layout.bak"; echo "$p" > "$D/layout.profile"; ' +
         'if cp "$K/$p" "$D/layout.bak" 2>/dev/null; then echo 1 > "$D/layout.had"; else echo 0 > "$D/layout.had"; fi; ' +
-        'KIND=scale; TXT="$1 SCALE $2"; ' + ARM + 'exec "$HOME/.config/hypr/scripts/monitor-layout.sh" scale "$1" "$2"';
+        'KIND=scale; TXT="$1 SCALE $2"; ' + ARM + 'exec "$HOME/go/bin/duo" mon scale "$1" "$2"';
     return ["sh", "-c", sh, "sh", name, String(s)];
 }
 // live refresh change: arm the dead-man, then eval `lua`
@@ -131,7 +131,7 @@ function refreshApply(m, hz) {
 function displayRevert() { return ["sh", "-c", REVERT, "sh", MONS, "0", ""]; }
 // KEEP: drop pending under the lock; a refresh is also saved into the layout
 function keepCmd(save) {
-    return ["sh", "-c", SETUP + '( flock 9; rm -f "$D/pending" ) 9>"$K/.lock"; ' + (save ? 'exec "$HOME/.config/hypr/scripts/monitor-layout.sh" save' : 'true')];
+    return ["sh", "-c", SETUP + '( flock 9; rm -f "$D/pending" ) 9>"$K/.lock"; ' + (save ? 'exec "$HOME/go/bin/duo" mon save' : 'true')];
 }
 function pendingRead() { return ["sh", "-c", 'cat "${XDG_STATE_HOME:-$HOME/.local/state}/lcars/pending" 2>/dev/null; true']; }
 // "epoch kind text" -> { stamp(ms), kind, text } or null
@@ -144,14 +144,14 @@ function scales(m) {
     const ok = v => { const w = m.w / v, h = m.h / v; return Math.abs(w - Math.round(w)) < 0.001 && Math.abs(h - Math.round(h)) < 0.001; };
     return [1, 1.25, 1.5, 1.6, 2, 3].filter(v => (v !== 3 || m.name.indexOf("eDP") !== 0) && ok(v));
 }
-// live refresh change for one output (same fields monitor-layout.sh's apply() emits)
+// live refresh change for one output (same fields `duo mon conf --hypr` emits)
 function refreshLua(m, hz) {
     if (!NAME.test(m.name)) return "";
     return 'hl.monitor({ output = "' + m.name + '", mode = "' + m.w + "x" + m.h + "@" + hz + '", position = "' + m.x + "x" + m.y +
         '", scale = ' + (Math.round(m.scale * 100) / 100) + ", transform = " + m.tf + ', mirror = "none", disabled = false }) return ""';
 }
 function evalCmd(lua) { return ["sh", "-c", 'L=$1; ' + EVAL_OK, "sh", lua]; }
-function saveCmd() { return ["sh", "-c", 'exec "$HOME/.config/hypr/scripts/monitor-layout.sh" save']; }
+function saveCmd() { return ["sh", "-c", 'exec "$HOME/go/bin/duo" mon save']; }
 
 // ---- overrides state machine ----
 // st = { ovr, olds, now }: ovr = key->value in the file, olds = key->value of YOUR config before the

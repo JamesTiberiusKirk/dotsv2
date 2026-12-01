@@ -18,7 +18,7 @@ package main
 // listening it writes ddcutil directly as a best-effort fallback.
 //
 // Externals are addressed by DRM connector name (DP-1, HDMI-A-1) — the same
-// vocabulary Hyprland and monitor-layout.sh use. ddcutil itself selects by
+// vocabulary Hyprland and the saved layouts use. ddcutil itself selects by
 // --bus, and buses only shuffle across replug/reboot, so the connector->bus
 // map is cached from one `ddcutil detect` and refreshed on demand.
 

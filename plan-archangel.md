@@ -67,40 +67,103 @@ input:
 ```
 Key names are a sketch; they get fixed in stage 1.
 
-## Stages (each leaves every machine working)
-Order revised 2026-12-01 after an independent review: binstar and deathstar
-share one repo, so nothing shared may depend on a binary a host does not have,
-and the rename moves to the end.
+## How this gets built
+- Implementation is done by Sonnet agents, one task card each. The session that
+  owns this plan writes the briefs, reviews every diff, applies it to the live
+  repo, and does the live switch-over and checks on deathstar itself.
+- An agent never works in `~/.dots`. That tree is live: Hyprland and quickshell
+  reload its files on save. Each agent gets a private copy of the repo, works
+  and tests there, and hands back one patch.
+- An agent never runs anything that changes this machine: no `hyprctl
+  dispatch|eval|reload|keyword`, no DPMS, no `ddcutil setvcp`, no `go install`
+  or `make install`, no sudo, no git commit or push. Reads are fine.
+- Every card ends in checks that run without a human: `go vet`, `go test`,
+  `gofmt -l`, plus the card's own.
+- binstar is not tested until card E. Its facts come from the repo.
 
-1. **Brightness on deathstar, inside `duo` as it is. DONE 2026-12-01.**
-   - `duo/brightness.go`: no internal panel means the locked path, keys and
-     `all` drive the externals. `duo/extbright.go`: no stepping from a failed read.
-   - `common/Sys.qml`: `duoDaemon` (binary installed) picks the state file, not
-     the hostname. `DisplayPopout.qml`: lock toggle follows it.
-   - `install.sh`, `Makefile`, `hosts/deathstar.lua`: installed and started on deathstar.
-2. **Binary on every Linux host** (dellstar, legion too), before any shared
-   file depends on it. Their static `hl.monitor` lines move to saved layouts.
-3. **`mon conf --hypr`.** `monitors.lua` logic moves to Go.
-   - Shim: `timeout`, exit-status check, `pcall(load())`, and a last-good cache
-     in the runtime dir so one failure cannot reset a good layout or hang Hyprland.
-   - `mon conf` keeps writing `$XDG_RUNTIME_DIR/hypr-monitors` (read by
-     `monitor-layout.sh` and LCARS `Cmds.js`) and never takes the layouts `.lock`.
-   - Gate: old Lua and new command print the same rules. Needs an injectable
-     root and fixture EDIDs, since deathstar has no eDP, lid or dock. EDID
-     identity strings are the layout filenames: they must match byte for byte.
-4. **Hotplug and layout.** Replaces `monitor-layout.sh` and `monitor-watch.sh`.
-   Every caller moves in the same stage: `base.lua`, `binds.lua` (lid),
-   `scripts/idle`, `.scripts/powersave`, `Sys.qml` (scale), `Menu.qml` (save),
-   `quickshell-lcars/Cmds.js`, `menu/deathstar/kvm-toggle.sh`.
-   Carried behaviour: 3s hotplug settle, ignore hotplug while screens are dark,
-   neighbour shift on scale, save exclusions, stuck-monitor snapshot.
-5. **Screen power and the kernel check.** `scripts/idle` asks the daemon for
-   DPMS; sysfs check after every apply and on a timer, one retry, one notification.
-6. **Rename to `archangel` and binstar cutover, together, last.** New command
-   tree and YAML config land here. Callers to rename: `binds.lua`, `Sys.qml`,
-   `Bar.qml`, `ControlCenter.qml`, `Menu.qml`, `monitors.lua`,
-   `monitor-layout.sh`, `.gitignore`, `duo/lidlog.sh`, `Makefile`, `install.sh`.
-   Then `duo/` and `plan-hostd.md` are deleted.
+## Stages (each leaves every machine working)
+Order revised 2026-12-01 after an independent review: hosts share one repo, so
+nothing shared may depend on a binary a host does not have, and the rename is last.
+
+1. **Brightness on deathstar, inside `duo`. DONE.** (`81f3c16`)
+2. **`duo` safe on every Linux host. DONE, uncommitted.**
+   - `duo/brightness.go` finds the panels (`findPanels`) instead of assuming the Duo's.
+   - `install.sh` installs it everywhere; `base.lua` starts `duo watch` for every host.
+   - dellstar and legion: static `hl.monitor` lines became `monDefaults`
+     (`duo/monconf.go`, mirrored in `monitors-legacy.lua`); their host lua now
+     `dofile`s `monitors.lua`.
+3. **`duo mon conf [--hypr]`. DONE, uncommitted.**
+   - `duo/monconf.go`: the rules, pure. `monitors.lua`: a shim with a 2s cap and
+     an "ok" sentinel; `monitors-legacy.lua` is the fallback and the reference.
+   - `duo/monconf_test.go`: Go and legacy Lua agree on 22 fake machines (every
+     Duo case) and on the machine it runs on; the shim falls back when duo is
+     missing, fails, is cut short, prints bad Lua, or hangs.
+
+### Card A: layout and hotplug in Go (stage 4). DONE, live on deathstar, uncommitted
+Applied 2026-12-01: `duo/monlayout.go`, `duo/hotplug.go`. `duo mon apply --settle`
+is the old no-argument script (wait, apply, stuck check) and is what startup,
+idle, the lid bind and powersave call; plain `apply` is the bare re-run. Not yet
+seen live: a real plug event, and the wake path.
+
+Replace `.config/hypr/scripts/monitor-layout.sh` (new path only: the block that
+runs when the host lua mentions `monitors.lua`) and `monitor-watch.sh`.
+- CLI, pure file edits plus one re-run of the shim: `duo mon save`,
+  `duo mon scale <out> <n>`, `duo mon apply`.
+  - `save`: same exclusions as the script (powersave refresh kept out, the
+    built-in panels' line kept while rotated, mirrored or dark, unlit outputs
+    keep their line).
+  - `scale`: same neighbour shift (outputs chained to the right or bottom edge
+    move by the size change), and eDP-1/eDP-2 scale as a pair.
+  - Serialised with the layouts `.lock`, as today. `mon conf` still never takes it.
+- Daemon: a goroutine on Hyprland's event socket (`.socket2.sock`) for
+  `monitoradded`/`monitorremoved`, 0.5s debounce, then: wait until the kernel's
+  connected set holds still 3s (max 15s), re-run the shim, repaint the wallpaper
+  (`~/.scripts/menu/common/wallpaper.sh --current`), and the stuck-monitor
+  snapshot the script does. Ignored while any output has DPMS off.
+- Callers move in the same patch: `base.lua` (two start lines), `binds.lua`
+  (lid switch), `scripts/idle`, `.scripts/powersave`, `common/Sys.qml` (scale),
+  `common/Menu.qml` (save), `quickshell-lcars/Cmds.js`. Both scripts deleted.
+- Where a caller cannot assume the binary (a host that has not rebuilt), it
+  keeps working: the shim already falls back; a missing `duo` is a no-op, not an error.
+- Checks: unit tests for the save and scale file transforms against the
+  script's behaviour on the same input (run the script's awk on fixtures), for
+  the debounce and settle logic with a fake clock, and for event parsing.
+
+### Card B: config (part of stage 6, independent). DONE, applied, nothing reads it yet
+New files only: `duo/config.go`, `duo/config_test.go`,
+`.config/archangel/common.yaml`, `.config/archangel/binstar.yaml`.
+- `common.yaml` then `<hostname>.yaml`, host wins, maps merge key by key, lists
+  replaced whole. A section is on when its key is present (no `sections:` list).
+- Hostname: `$HOSTNAME`, then `/etc/hostname`.
+- A missing file is not an error. A broken one is: return it, with the file and
+  line, and let the caller decide (the daemon will keep the last good config).
+- Holds what is hard-coded today: `monDefaults`, the rotation table, the Duo
+  keyboard's USB ids, the brightness step. Nothing reads it yet; card E wires it.
+- Checks: merge cases, missing and broken files, and that the two yaml files
+  load into the same values the Go constants have today.
+
+### Card C: the kernel check (part of stage 5, independent). DONE, applied, nothing calls it yet
+New files only: `duo/kcheck.go`, `duo/kcheck_test.go`.
+- Pure: the rules `monRules` returns plus a sysfs root in, a list of findings out.
+  Reads `/sys/class/drm/card*-<out>/{status,enabled,dpms}`, never hyprctl.
+- Findings: wanted on but kernel has it disabled or dpms Off; wanted off but
+  enabled; ghost (`disconnected` + `enabled`). Each with the known fix as text.
+- Nothing calls it yet; card D wires it.
+- Checks: table tests over fake sysfs trees, including the 2026-09-22 ghost.
+
+### Card D: screen power and wiring the check (stage 5, after A and C)
+- `duo mon dpms on|off` through the daemon; `scripts/idle` generates hypridle
+  lines that call it instead of `hyprctl dispatch` plus the layout script.
+- After every apply and every 5s: run card C's check, re-apply once, re-check,
+  then one `notify-send`. No retry loop until something changes.
+
+### Card E: rename and cutover (stage 6, last, after A to D)
+- `duo/` becomes `archangel/`; command tree from decision 5; card B's config
+  wired in; state and socket paths renamed with a one-time move of old state.
+- Callers: `binds.lua`, `Sys.qml`, `Bar.qml`, `ControlCenter.qml`, `Menu.qml`,
+  `monitors.lua`, `.gitignore`, `Makefile`, `install.sh`, `base.lua`.
+- `monitors-legacy.lua`, `duo/` and `plan-hostd.md` deleted.
+- The binstar checklist below is run on the machine.
 
 ## Config notes from the review
 - Enable a section by its key being present, not by a `sections:` list: with

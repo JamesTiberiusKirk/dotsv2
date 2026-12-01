@@ -92,8 +92,7 @@ Singleton {
         // (~/.local/state/hypr/layouts/). No "arrange" editor: nwg-displays
         // writes a monitors.conf the lua config never reads, then reloads,
         // which re-applies the saved layout — it could never change anything.
-        const monLayout = root.home + "/.config/hypr/scripts/monitor-layout.sh";
-        rows.push({ path: "display/save arrangement", icon: "view-grid", cmd: monLayout + " save" });
+        rows.push({ path: "display/save arrangement", icon: "view-grid", cmd: root.home + "/go/bin/duo mon save" });
 
         rows.push(
             { path: "display/glass " + mark(Sys.glassOn), icon: "palette", run: () => Sys.setLook("glass", !Sys.glassOn) },

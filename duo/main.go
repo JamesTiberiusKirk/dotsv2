@@ -6,6 +6,7 @@
 //	duo watch                        dock/undock daemon (eDP-2 off when keyboard docks)
 //	duo screen on|off|toggle|status  manual bottom-screen control
 //	duo brightness up|down|get|set N [top|bottom|<connector>] | sync on|off | ext
+//	duo mon conf [--hypr] | apply | save | scale <output> <scale>
 //	duo layout stacked|mirror|mirror-flip|top-only
 //	duo status
 package main
@@ -27,6 +28,8 @@ func main() {
 		err = screenLatched(arg(2))
 	case "brightness":
 		err = brightnessCmd(arg(2), arg(3), arg(4))
+	case "mon":
+		err = monCmd(os.Args[2:])
 	case "layout":
 		err = layoutCmd(arg(2))
 	case "kbd":
@@ -74,6 +77,11 @@ func usage() {
   brightness refresh             daemon re-detects externals and re-reads them
   brightness sync on|off|status  lock every monitor together (keys included)
   layout stacked|mirror|mirror-flip|top-only
+  mon conf [--hypr]              the monitor rules for what is plugged in now (pure; --hypr prints Lua)
+  mon apply                      re-run monitors.lua inside Hyprland (the daemon does this on hotplug)
+  mon apply --settle             first wait until the connected set holds still, then check for a stuck monitor
+  mon save                       record what is on screen as this monitor set's saved layout
+  mon scale <output> <scale>     change one output's scale, shift what is attached to it, apply
   kbd handshake|backlight N      enable the Fn layer / set keyboard backlight (0-3)
   orientation                    accelerometer + hinge angles + detected orientation
   rotate auto|normal|left-up|right-up|bottom-up

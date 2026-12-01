@@ -75,8 +75,9 @@ done
 # ---- dots-link: build + link this host's manifest (go comes from the package pass) ----
 export PATH=$PATH:$HOME/go/bin
 (cd "$DOTS" && make install)
-# duo: the Duo's own hardware on binstar, DDC monitor brightness on deathstar
-case "$HOST" in binstar | deathstar) (cd "$DOTS" && make install-duo) ;; esac
+# duo: the host daemon (brightness and monitor rules everywhere, the Duo's own
+# hardware on binstar). Every host: shared hypr and quickshell files call it.
+(cd "$DOTS" && make install-duo)
 # DOTS_HOST: in the install chroot the kernel hostname is still the live ISO's
 # ---- ssh: authorized_keys from GitHub ----
 # sshd here is keys-only (see system/etc/runit/sv/sshd/run), so this file is the

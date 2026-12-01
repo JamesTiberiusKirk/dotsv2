@@ -5,17 +5,51 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 )
 
-// eDP-1 is the source of truth for the single-number view (status, the OSD).
-// Both are max 400 but every write scales via percent anyway, so unequal
-// maxes would still work.
-const (
-	topBL = "/sys/class/backlight/intel_backlight"
-	botBL = "/sys/class/backlight/card1-eDP-2-backlight"
-)
+// The internal panels' backlights. topBL is the source of truth for the
+// single-number view (status, the OSD); botBL is a second panel if the machine
+// has one (the Duo). Maxes may differ: every write scales via percent.
+//
+// Found once at start, the way the shell's own probe does it: nodes backed by a
+// DRM connector (the bare list also holds asus_screenpad, stuck at 0/255 and not
+// the Duo's second panel), every node if none is, the usual primary names first.
+// A slot nothing fills keeps the Duo's path, so that machine behaves exactly as
+// when these were constants: its bottom node can be absent while the output is
+// off, and writes to it are best-effort anyway.
+var topBL, botBL = findPanels("/sys/class/backlight")
+
+func findPanels(dir string) (top, bottom string) {
+	top, bottom = dir+"/intel_backlight", dir+"/card1-eDP-2-backlight"
+	all, _ := filepath.Glob(dir + "/*")
+	var drm []string
+	for _, n := range all {
+		if p, err := filepath.EvalSymlinks(n); err == nil && strings.Contains(p, "/drm/card") {
+			drm = append(drm, n)
+		}
+	}
+	if len(drm) > 0 {
+		all = drm
+	}
+	rank := func(n string) int {
+		switch filepath.Base(n) {
+		case "intel_backlight", "amdgpu_bl0", "acpi_video0":
+			return 0
+		}
+		return 1
+	}
+	sort.SliceStable(all, func(i, j int) bool { return rank(all[i]) < rank(all[j]) })
+	if len(all) > 0 {
+		top = all[0]
+	}
+	if len(all) > 1 {
+		bottom = all[1]
+	}
+	return top, bottom
+}
 
 // Locked together, the panels track one value and the brightness keys move
 // both. Unlocked, each is driven on its own and the keys move only eDP-1 —

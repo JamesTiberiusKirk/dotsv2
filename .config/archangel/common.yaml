@@ -1,0 +1,8 @@
+# Loaded first on every host. <hostname>.yaml is laid on top (host wins; maps
+# merge key by key, lists are replaced whole). A section is on when its key is
+# present, even with an empty body.
+mon:
+  brightness:
+    step: 5       # percent per brightness key press
+    fine_step: 1  # percent per press near the bottom
+    fine_at: 5    # "near the bottom" means at or below this percent
