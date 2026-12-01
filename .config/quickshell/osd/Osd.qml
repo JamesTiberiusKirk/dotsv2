@@ -18,11 +18,11 @@ Scope {
 
     property string mode: "vol" // "vol" | "mic" | "bright" | "kbd"
 
-    // keyboard backlight is 0-3 (duo(1) pushes the new level on each keypress —
+    // keyboard backlight is 0-3 (archangel(1) pushes the new level on each keypress —
     // the hardware exposes no readable sysfs node for it)
     property int kbdLevel: 0
 
-    // brightness of whichever monitor the keys just moved (duo passes it),
+    // brightness of whichever monitor the keys just moved (archangel passes it),
     // 0-1 — not the top panel's, which would misreport an external
     property real brightLevel: 0
 

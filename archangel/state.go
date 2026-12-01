@@ -10,17 +10,49 @@ import (
 // NOT $XDG_RUNTIME_DIR: that is wiped on every boot, which silently reset
 // autorotate to off each time — a user preference has to outlive the session.
 func statePath(name string) string {
-	dir := os.Getenv("XDG_STATE_HOME")
+	dir := stateRoot()
 	if dir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return filepath.Join(os.TempDir(), "duo-"+name)
-		}
-		dir = filepath.Join(home, ".local", "state")
+		return filepath.Join(os.TempDir(), "archangel-"+name)
 	}
-	dir = filepath.Join(dir, "duo")
+	dir = filepath.Join(dir, "archangel")
 	os.MkdirAll(dir, 0755) // best-effort; the write below reports the real error
 	return filepath.Join(dir, name)
+}
+
+// stateRoot is $XDG_STATE_HOME, or ~/.local/state; "" if there is no home.
+func stateRoot() string {
+	if dir := os.Getenv("XDG_STATE_HOME"); dir != "" {
+		return dir
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".local", "state")
+}
+
+// migrateState moves the persistent state dir from the program's old name
+// (duo) to archangel. Run once by `watch` before anything reads state. Only
+// persistent state needs it: the runtime dir and the Hyprland session files
+// do not survive a reboot or a session, so they just start fresh under the new
+// names. If both dirs exist something unexpected happened: leave both alone.
+func migrateState(root string) {
+	if root == "" {
+		return
+	}
+	oldDir, newDir := filepath.Join(root, "duo"), filepath.Join(root, "archangel")
+	if _, err := os.Stat(oldDir); err != nil {
+		return
+	}
+	if _, err := os.Stat(newDir); err == nil {
+		logf("state: both %s and %s exist, leaving both alone", oldDir, newDir)
+		return
+	}
+	if err := os.Rename(oldDir, newDir); err != nil {
+		logf("state: migrating %s to %s failed: %v", oldDir, newDir, err)
+		return
+	}
+	logf("state: migrated %s to %s", oldDir, newDir)
 }
 
 func stateRead(name string) string {
@@ -63,7 +95,7 @@ func runtimePath(name string) string {
 	if dir == "" {
 		dir = os.TempDir()
 	}
-	dir = filepath.Join(dir, "duo")
+	dir = filepath.Join(dir, "archangel")
 	os.MkdirAll(dir, 0700) // best-effort; the write reports the real error
 	return filepath.Join(dir, name)
 }

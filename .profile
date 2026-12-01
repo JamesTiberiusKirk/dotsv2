@@ -12,6 +12,11 @@ export GOPATH="$HOME/go"
 export PATH=$PATH:$GOPATH/bin
 export PATH=$PATH:$GOROOT/bin
 
+# cargo fetches git dependencies with the real git, not its built-in one: that
+# one only asks an ssh agent, so with github rewritten to ssh in ~/.gitconfig
+# and a key file but no agent, builds like wezterm-git fail to authenticate
+export CARGO_NET_GIT_FETCH_WITH_CLI=true
+
 export JAVA_HOME=/usr/lib/jvm/default
 export PATH=$PATH:$JAVA_HOME/bin
 export ANDROID_HOME=/opt/android-sdk

@@ -38,6 +38,10 @@ printf 'BUILDDIR=/tmp/makepkg\nMAKEFLAGS="-j$(nproc)"\nPKGEXT=".pkg.tar"\n' | su
 # ---- packages: common + fonts + per-host (pacman ones already done in chroot, --needed skips them) ----
 files=$(ls "$LISTS/common.txt" "$LISTS/fonts.txt" "$LISTS/$HOST.txt" 2>/dev/null || true)
 all=$(sort -u $files)
+# only what is not satisfied yet, counting "provides": deathstar runs wezterm-git
+# in place of wezterm, and asking pacman for wezterm again would offer to
+# remove it (pacman -T prints the unsatisfied ones and exits non-zero)
+all=$(pacman -T $all 2>/dev/null || true)
 # repo packages first via pacman (one reliable batch), then AUR one at a time —
 # yay aborts a whole transaction over one unresolvable AUR dep, and `yay -S -`
 # (stdin mode) reopens /dev/tty which dies in a chroot, so: args only.
@@ -45,7 +49,7 @@ repo=$(echo "$all" | while read -r p; do pacman -Si "$p" >/dev/null 2>&1 && echo
 aur=$(comm -23 <(echo "$all") <(echo "$repo"))
 # interactive by default so conflicts can be resolved at the prompt;
 # install-system.sh sets DOTS_NOCONFIRM=1 for the unattended chroot run
-sudo pacman -S --needed ${DOTS_NOCONFIRM:+--noconfirm} $repo
+[ -z "$repo" ] || sudo pacman -S --needed ${DOTS_NOCONFIRM:+--noconfirm} $repo
 failed=
 for p in $aur; do
   yay -S --needed --noconfirm "$p" || failed="$failed $p"
@@ -66,7 +70,7 @@ done
 # ---- login shell: zsh (arrives with the package pass; useradd left bash) ----
 [ "$(getent passwd "$USER" | cut -d: -f7)" = /usr/bin/zsh ] || sudo chsh -s /usr/bin/zsh "$USER"
 
-# ---- groups: video = backlight sysfs, input = hidraw (duo's kbd handshake), docker = socket ----
+# ---- groups: video = backlight sysfs, input = hidraw (archangel's kbd handshake), docker = socket ----
 for g in video input docker; do
   getent group "$g" >/dev/null || continue   # pkg missing -> group missing, don't abort
   id -nG "$USER" | grep -qw "$g" || sudo usermod -aG "$g" "$USER"
@@ -75,7 +79,10 @@ done
 # ---- dots-link: build + link this host's manifest (go comes from the package pass) ----
 export PATH=$PATH:$HOME/go/bin
 (cd "$DOTS" && make install)
-[ "$HOST" != binstar ] || (cd "$DOTS" && make install-duo)
+# archangel: the host daemon (brightness and monitor rules everywhere, the Duo's own
+# hardware on binstar). Every host: shared hypr and quickshell files call it.
+# not fatal: the keys and the dots-link sync below matter more, and sync builds it again
+(cd "$DOTS" && make install-archangel) || echo "WARN: archangel did not build; run 'make install-archangel' in $DOTS later"
 # DOTS_HOST: in the install chroot the kernel hostname is still the live ISO's
 # ---- ssh: authorized_keys from GitHub ----
 # sshd here is keys-only (see system/etc/runit/sv/sshd/run), so this file is the
@@ -143,21 +150,24 @@ grep -q pam_gnome_keyring.so /etc/pam.d/passwd || sudo sed -i \
   /etc/pam.d/passwd
 
 # ---- snapper + bootable snapshots (omarchy-style, no btrfs quotas) ----
-yay -S --needed --noconfirm snapper snap-pac limine-snapper-sync || true
-if ! sudo snapper list-configs 2>/dev/null | grep -q root; then
-  sudo umount /.snapshots 2>/dev/null || true
-  sudo rmdir /.snapshots 2>/dev/null || true  # create-config makes the subvol itself, dies if the dir exists
-  sudo snapper --no-dbus create-config /
-  # snapper recreates /.snapshots as a plain subvol; put our @snapshots back
-  sudo btrfs subvolume delete /.snapshots 2>/dev/null || true
-  sudo mkdir -p /.snapshots && sudo mount /.snapshots
-  sudo snapper --no-dbus set-config QGROUP=  # ponytail: no quotas — omarchy #3922 hourly-freeze regression
+# snapper needs btrfs: skipped where root is something else (deathstar, ext4)
+if [ "$(findmnt -no FSTYPE /)" = btrfs ]; then
+  yay -S --needed --noconfirm snapper snap-pac limine-snapper-sync || true
+  if ! sudo snapper list-configs 2>/dev/null | grep -q root; then
+    sudo umount /.snapshots 2>/dev/null || true
+    sudo rmdir /.snapshots 2>/dev/null || true  # create-config makes the subvol itself, dies if the dir exists
+    sudo snapper --no-dbus create-config /
+    # snapper recreates /.snapshots as a plain subvol; put our @snapshots back
+    sudo btrfs subvolume delete /.snapshots 2>/dev/null || true
+    sudo mkdir -p /.snapshots && sudo mount /.snapshots
+    sudo snapper --no-dbus set-config QGROUP=  # ponytail: no quotas — omarchy #3922 hourly-freeze regression
+  fi
 fi
 
 # ---- hyprland plugins (best effort — needs hyprland headers/session) ----
 # Skipped on binstar for the same reason hypr/scripts/load-plugins.sh bails
 # there: hyprglass stops layer surfaces (the quickshell bar) rendering at all on
-# an output with a transform, so the bar vanishes when duo(1) rotates to
+# an output with a transform, so the bar vanishes when archangel(1) rotates to
 # portrait. Without this guard a plain install.sh rerun re-enables and loads it.
 if [ "$HOST" != binstar ] && command -v hyprpm >/dev/null; then
   hyprpm add https://github.com/hyprnux/hyprglass || true

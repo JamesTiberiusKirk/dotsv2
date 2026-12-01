@@ -74,17 +74,21 @@ func readLists(dir string, files []string) []string {
 	return out
 }
 
-// filterInstalled drops packages the local pacman db already has.
+// filterInstalled drops packages the local pacman db already satisfies.
+// `pacman -T` rather than a name match against -Qq: it honours provides, so a
+// host list can swap in a variant (deathstar: wezterm-git) while common.txt
+// keeps naming the plain package, and neither is offered again.
 // No pacman (mac) -> nothing to converge.
 func filterInstalled(pkgs []string) []string {
-	out, err := exec.Command("pacman", "-Qq").Output()
-	if err != nil {
+	if _, err := exec.LookPath("pacman"); err != nil || len(pkgs) == 0 {
 		return nil
 	}
-	installed := parsePkgs(string(out))
+	// exits 127 when anything is missing; the missing names are on stdout either way
+	out, _ := exec.Command("pacman", append([]string{"-T"}, pkgs...)...).Output()
+	missing := parsePkgs(string(out))
 	kept := pkgs[:0:0]
 	for _, p := range pkgs {
-		if !installed[p] {
+		if missing[p] {
 			kept = append(kept, p)
 		}
 	}

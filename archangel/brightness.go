@@ -5,23 +5,88 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 )
 
-// eDP-1 is the source of truth for the single-number view (status, the OSD).
-// Both are max 400 but every write scales via percent anyway, so unequal
-// maxes would still work.
-const (
-	topBL = "/sys/class/backlight/intel_backlight"
-	botBL = "/sys/class/backlight/card1-eDP-2-backlight"
-)
+// The internal panels' backlights. topBL is the source of truth for the
+// single-number view (status, the OSD); botBL is a second panel if the machine
+// has one (the Duo). Maxes may differ: every write scales via percent.
+//
+// Found once at start, the way the shell's own probe does it: nodes backed by a
+// DRM connector (the bare list also holds asus_screenpad, stuck at 0/255 and not
+// the Duo's second panel), every node if none is, the usual primary names first.
+// A slot nothing fills keeps the Duo's path, so that machine behaves exactly as
+// when these were constants: its bottom node can be absent while the output is
+// off, and writes to it are best-effort anyway.
+var topBL, botBL = findPanels("/sys/class/backlight")
+
+func findPanels(dir string) (top, bottom string) {
+	top, bottom = dir+"/intel_backlight", dir+"/card1-eDP-2-backlight"
+	all, _ := filepath.Glob(dir + "/*")
+	var drm []string
+	for _, n := range all {
+		if p, err := filepath.EvalSymlinks(n); err == nil && strings.Contains(p, "/drm/card") {
+			drm = append(drm, n)
+		}
+	}
+	if len(drm) > 0 {
+		all = drm
+	}
+	rank := func(n string) int {
+		switch filepath.Base(n) {
+		case "intel_backlight", "amdgpu_bl0", "acpi_video0":
+			return 0
+		}
+		return 1
+	}
+	sort.SliceStable(all, func(i, j int) bool { return rank(all[i]) < rank(all[j]) })
+	if len(all) > 0 {
+		top = all[0]
+	}
+	if len(all) > 1 {
+		bottom = all[1]
+	}
+	return top, bottom
+}
 
 // Locked together, the panels track one value and the brightness keys move
 // both. Unlocked, each is driven on its own and the keys move only eDP-1 —
 // the panel the "source of truth" comment above already names. The flag lives
 // here rather than in the shell because the keys have to honour it too; split
 // across Go and QML the two would drift apart.
+// hasPanel reports whether this host has an internal backlight at all. A
+// desktop has none: there every brightness path drives the externals only,
+// instead of failing on the missing panel before it reaches them.
+func hasPanel() bool {
+	_, err := os.Stat(topBL)
+	return err == nil
+}
+
+// allExternals is the locked write on a host with no internal panel: there is
+// no panel value to read or snap to, so each monitor steps from its own.
+func allExternals(action, val string) error {
+	conns := extConnectors()
+	switch action {
+	case "up", "down":
+		for _, c := range conns {
+			extStep(c, action == "up")
+		}
+	case "set":
+		n, err := strconv.Atoi(val)
+		if err != nil {
+			return fmt.Errorf("mon bright set: want a percent, got %q", val)
+		}
+		for _, c := range conns {
+			extSetPct(c, n)
+		}
+	default:
+		return fmt.Errorf("mon bright: want up|down|get|set|sync|ext, got %q", action)
+	}
+	return nil
+}
+
 func brightnessSync() bool {
 	return stateRead("brightness-sync") != "off" // locked unless told otherwise
 }
@@ -48,7 +113,7 @@ func brightnessCmd(action, val, target string) error {
 			}
 			// re-locking: snap every monitor to the top panel's value, since
 			// unlocked tweaks left them apart
-			if val == "on" {
+			if val == "on" && hasPanel() {
 				pct, err := brightnessPct()
 				if err != nil {
 					return err
@@ -60,7 +125,7 @@ func brightnessCmd(action, val, target string) error {
 			fmt.Println(map[bool]string{true: "on", false: "off"}[brightnessSync()])
 			return nil
 		}
-		return fmt.Errorf("brightness sync: want on|off|status, got %q", val)
+		return fmt.Errorf("mon bright sync: want on|off|status, got %q", val)
 
 	case "refresh":
 		// the daemon owns the i2c bus: queue it there, never run ddcutil here
@@ -79,19 +144,22 @@ func brightnessCmd(action, val, target string) error {
 	// `set` (whatever the target) writes all of them — there are no per-monitor
 	// values to edit while locked.
 	if brightnessSync() {
+		if !hasPanel() {
+			return allExternals(action, val)
+		}
 		pct, err := brightnessPct()
 		switch action {
 		case "up":
-			pct = bstep(pct, true)
+			pct = cfg().Mon.Brightness.Next(pct, true)
 		case "down":
-			pct = bstep(pct, false)
+			pct = cfg().Mon.Brightness.Next(pct, false)
 		case "set":
 			pct, err = strconv.Atoi(val)
 			if err != nil {
-				return fmt.Errorf("set: want a percent, got %q", val)
+				return fmt.Errorf("mon bright set: want a percent, got %q", val)
 			}
 		default:
-			return fmt.Errorf("brightness: want up|down|get|set|sync|ext, got %q", action)
+			return fmt.Errorf("mon bright: want up|down|get|set|sync|ext, got %q", action)
 		}
 		if err != nil {
 			return err
@@ -122,13 +190,20 @@ func brightnessCmd(action, val, target string) error {
 		case "set":
 			n, err := strconv.Atoi(val)
 			if err != nil {
-				return fmt.Errorf("set: want a percent, got %q", val)
+				return fmt.Errorf("mon bright set: want a percent, got %q", val)
 			}
 			extSetPct(target, n)
 		default:
-			return fmt.Errorf("brightness: want up|down|get|set|sync|ext, got %q", action)
+			return fmt.Errorf("mon bright: want up|down|get|set|sync|ext, got %q", action)
 		}
 		return nil // external OSD: the daemon pings it after applying a step
+	}
+
+	if !hasPanel() {
+		if target == "all" {
+			return allExternals(action, val)
+		}
+		return fmt.Errorf("mon bright: no internal panel and %q is not a connected monitor", target)
 	}
 
 	pct, err := pctOfTarget(target)
@@ -138,16 +213,16 @@ func brightnessCmd(action, val, target string) error {
 
 	switch action {
 	case "up":
-		pct = bstep(pct, true)
+		pct = cfg().Mon.Brightness.Next(pct, true)
 	case "down":
-		pct = bstep(pct, false)
+		pct = cfg().Mon.Brightness.Next(pct, false)
 	case "set":
 		pct, err = strconv.Atoi(val)
 		if err != nil {
-			return fmt.Errorf("set: want a percent, got %q", val)
+			return fmt.Errorf("mon bright set: want a percent, got %q", val)
 		}
 	default:
-		return fmt.Errorf("brightness: want up|down|get|set|sync|ext, got %q", action)
+		return fmt.Errorf("mon bright: want up|down|get|set|sync|ext, got %q", action)
 	}
 
 	pct = min(max(pct, 1), 100)
@@ -176,28 +251,14 @@ func osdBrightness(pct int) {
 	}
 }
 
-// bstep is the shared key-step feel: 5% steps, 1% steps near the bottom, never
-// fully off. Internal panels and externals both step through it so the two feel
-// identical under the brightness keys.
-func bstep(pct int, up bool) int {
-	if up {
-		if pct < 5 {
-			return pct + 1
-		}
-		return pct + 5
-	}
-	if pct <= 5 {
-		return pct - 1
-	}
-	return pct - 5
-}
-
 // applyAll is the locked write: both internal panels via sysfs (instant) and
 // every external via the daemon. Internal failure is fatal (it is the primary
 // screen); externals are fire-and-forget.
 func applyAll(pct int) error {
-	if err := apply(pct, "both"); err != nil {
-		return err
+	if hasPanel() {
+		if err := apply(pct, "both"); err != nil {
+			return err
+		}
 	}
 	for _, conn := range extConnectors() {
 		extSetPct(conn, pct)
@@ -251,7 +312,7 @@ func apply(pct int, target string) error {
 		writePct(botBL, pct)
 		return nil
 	}
-	return fmt.Errorf("brightness: want top|bottom|both, got %q", target)
+	return fmt.Errorf("mon bright: want top|bottom|both, got %q", target)
 }
 
 func pctOfTarget(target string) (int, error) {

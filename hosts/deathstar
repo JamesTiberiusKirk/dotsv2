@@ -27,6 +27,10 @@
 .scripts/random-wallpaper.sh
 .scripts/screenshot.sh
 .scripts/record.sh
+.scripts/hl-run
+.scripts/glass
+.scripts/powersave
+.scripts/lcars-hook.sh
 .scripts/sql-align-format
 .scripts/theme-apply
 .scripts/theme-from-wallpaper
@@ -39,7 +43,6 @@
 .scripts/menu-run
 .scripts/script-menu.sh
 .scripts/menu/common
-.scripts/menu/deathstar
 
 # claude
 .claude/statusline-usage.sh
@@ -55,6 +58,7 @@
 # config
 .config/alacritty
 .config/gtk-3.0
+.config/archangel
 .config/gtmux
 .config/hypr
 .config/themes

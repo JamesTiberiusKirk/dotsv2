@@ -8,6 +8,7 @@ hl.env("__GL_VRR_ALLOWED", "0")
 hl.env("NVD_BACKEND", "direct")
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 
-hl.monitor({ output = "eDP-1",   mode = "preferred", position = "-1920x0", scale = 1 })
-hl.monitor({ output = "DVI-I-1", mode = "preferred", position = "0x0",     scale = 1 })
-hl.monitor({ output = "DVI-I-2", mode = "preferred", position = "2560x0",  scale = 1 })
+-- Every screen rule comes from monitors.lua. The panel-left-of-two-screens
+-- arrangement is this host's default there (archangel/monconf.go monDefaults,
+-- mirrored in monitors-legacy.lua); arrange and `archangel mon save` to change it.
+dofile(os.getenv("HOME") .. "/.config/hypr/monitors.lua")

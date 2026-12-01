@@ -338,8 +338,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("qs -n") -- owns bar + notifications + launcher (see .config/quickshell)
     hl.exec_cmd("owncloud")
     hl.exec_cmd("hyprland-autoname-workspaces")
-    hl.exec_cmd("~/.config/hypr/scripts/monitor-layout.sh")
-    hl.exec_cmd("~/.config/hypr/scripts/monitor-watch.sh") -- hotplug: re-apply layout + wallpaper
+    hl.exec_cmd("~/go/bin/archangel watch") -- host daemon (repo: archangel/): brightness, hotplug (re-apply layout + wallpaper), and the Duo's hardware on binstar. Hyprland's PATH has no ~/go/bin
+    hl.exec_cmd("~/go/bin/archangel mon apply --settle") -- waits for the connected set to hold still; works without the daemon
     hl.exec_cmd("~/.scripts/menu/common/wallpaper.sh --current") -- swww, daemon spawned by the script
     hl.exec_cmd("~/.config/hypr/scripts/idle start") -- hypridle from generated conf
     hl.exec_cmd("cornd")

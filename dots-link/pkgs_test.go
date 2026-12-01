@@ -58,3 +58,15 @@ func TestListedBuilds(t *testing.T) {
 		t.Fatalf("listedPackages = %v, want [foo] — builds must not leak in", p)
 	}
 }
+
+// pacman itself is always installed where pacman runs, so it is the one name
+// that must be filtered out; a made-up one must survive.
+func TestFilterInstalledAsksPacman(t *testing.T) {
+	if _, err := exec.LookPath("pacman"); err != nil {
+		t.Skip("no pacman")
+	}
+	got := filterInstalled([]string{"pacman", "definitely-not-a-package-xyz"})
+	if len(got) != 1 || got[0] != "definitely-not-a-package-xyz" {
+		t.Fatalf("filterInstalled = %v, want only the made-up package", got)
+	}
+}

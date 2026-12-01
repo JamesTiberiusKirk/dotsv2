@@ -6,13 +6,13 @@ import (
 	"time"
 )
 
-// duo watch is a long-lived session daemon that turns a display on and off by
+// archangel watch is a long-lived session daemon that turns a display on and off by
 // itself. Without a trace of why, a spurious flip is unfalsifiable — the
 // reason this file exists is that eDP-2 kept coming on with "no pattern", and
 // the pattern turned out to be `hyprctl reload` (theme-apply, SUPER+CTRL+C),
 // which nothing recorded.
 //
-// Not socklog: that is for runit services, and duo is session-scoped, started
+// Not socklog: that is for runit services, and archangel is session-scoped, started
 // by Hyprland. Not the journal: Artix has no systemd. So, a file.
 const logMaxBytes = 256 * 1024
 

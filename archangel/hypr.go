@@ -7,14 +7,18 @@ import (
 	"strings"
 )
 
-// Screen geometry lives in ~/.config/hypr/monitors.lua, not here. duo records
+// Screen geometry lives in ~/.config/hypr/monitors.lua, not here. archangel records
 // what it decided — bottom panel power (screen-override), mirror mode and
 // rotation (runtime files) — then re-runs that file, the same one every config
-// reload runs. A reload therefore lands on duo's state instead of undoing it,
+// reload runs. A reload therefore lands on archangel's state instead of undoing it,
 // which is what the old 5s re-assert loop existed to paper over.
 const monitorsLua = `dofile(os.getenv("HOME").."/.config/hypr/monitors.lua")`
 
-func applyMonitors() error { return hyprEval(monitorsLua) }
+// kTouch: every apply is a modeset the kernel check must give time to land.
+func applyMonitors() error {
+	defer kTouch()
+	return hyprEval(monitorsLua)
+}
 
 func hyprEval(code string) error {
 	out, err := exec.Command("hyprctl", "eval", code+` return ""`).CombinedOutput()
@@ -37,7 +41,7 @@ func screenLatched(action string) error {
 		// Without this the only way out of a latch is physically moving the
 		// keyboard, which is a poor answer to "put it back on automatic".
 		setScreenOverride("")
-		logf("manual: screen auto -> override cleared")
+		logf("manual: mon screen auto -> override cleared")
 		return applyMonitors()
 	}
 	want := action
@@ -45,7 +49,7 @@ func screenLatched(action string) error {
 		want = onOff(!edp2Active())
 	}
 	if want != "on" && want != "off" {
-		return fmt.Errorf("screen: want on|off|toggle|auto|status, got %q", action)
+		return fmt.Errorf("mon screen: want on|off|toggle|auto|status, got %q", action)
 	}
 	prev := screenOverride()
 	setScreenOverride(want)
@@ -53,12 +57,12 @@ func screenLatched(action string) error {
 		setScreenOverride(prev) // never leave a latch behind for a move that failed
 		return err
 	}
-	logf("manual: screen %s -> override=%s", action, want)
+	logf("manual: mon screen %s -> override=%s", action, want)
 	return nil
 }
 
 // layoutCmd picks how the two panels relate. The two-panel presets latch the
-// bottom panel on and top-only latches it off — the same latch `duo screen`
+// bottom panel on and top-only latches it off — the same latch `archangel mon screen`
 // uses, so the dock watcher and a reload both respect the choice. A preset
 // also resets rotation: the mirror presets have no rotated form.
 func layoutCmd(preset string) error {
@@ -69,7 +73,7 @@ func layoutCmd(preset string) error {
 	case "top-only":
 		power = "off"
 	default:
-		return fmt.Errorf("layout: want stacked|mirror|mirror-flip|top-only, got %q", preset)
+		return fmt.Errorf("mon layout: want stacked|mirror|mirror-flip|top-only, got %q", preset)
 	}
 	if err := runtimeWrite("mode", mode); err != nil {
 		return err

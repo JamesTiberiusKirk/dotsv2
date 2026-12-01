@@ -5,7 +5,7 @@
 - [x] enable hyprglass agian
 - [x] remove all the x11 stuff (i3, waybar, dunst, wofi, picom, .xinitrc, .Xresources)
 - [ ] on startup in laptop mode sub screen was on until i took kb off and put it on again
-    - tried settling the initial read + re-asserting after 4s in duo/watch.go, still broken
+    - tried settling the initial read + re-asserting after 4s in archangel/watch.go, still broken
 - [ ] palm rejection
 - [ ] interactable quickshell module for the displays brightness and layout
 - [ ] figure out whats going on with the shell frame around the center
@@ -18,7 +18,7 @@
 - [ ] setup power profiles (like in omarchy)
 - [ ] setup clanker usage (rip from omarchy)
 - [ ] startup we get flashed with the keybaord brightness inicator at the bottom
-    - duo/kbd.go:47 fires the OSD on the startup backlight apply
+    - archangel/kbd.go fires the OSD on the startup backlight apply
 - [ ] figure out autorotate
     - state file is in $XDG_RUNTIME_DIR so it resets to off every reboot
 - [ ] quickshell stuff

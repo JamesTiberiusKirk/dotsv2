@@ -1,0 +1,4 @@
+# pinned at scale 1 so a reload does not fall back to DPI auto-scale (1.5)
+mon:
+  defaults:
+    eDP-1: {mode: "preferred", position: "0x0", scale: "1"}

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type syncOpts struct {
@@ -245,8 +246,41 @@ func applySync(env *Env, dir string, st mergeStatus, acts []action, work pkgWork
 		return err
 	}
 
+	buildArchangel(env, dir)
+
 	fmt.Println(styOK.Render("✓ sync complete"))
 	return nil
+}
+
+// buildArchangel keeps ~/go/bin/archangel in step with the repo on a host that
+// links its config. Shared hypr and quickshell files call that binary for idle
+// screen-off, the lid, brightness keys and hotplug, and with it missing or
+// stale they fail without a word. `go install` is a no-op when nothing
+// changed. A failed build is a warning: the rest of the sync already landed.
+func buildArchangel(env *Env, dir string) {
+	if !exists(filepath.Join(dir, "archangel", "go.mod")) {
+		return
+	}
+	if _, err := os.Lstat(filepath.Join(env.Home, ".config", "archangel")); err != nil {
+		return // this host does not use it
+	}
+	bin := filepath.Join(env.Home, "go", "bin", "archangel")
+	stamp := func() time.Time {
+		if st, err := os.Stat(bin); err == nil {
+			return st.ModTime()
+		}
+		return time.Time{}
+	}
+	before := stamp()
+	cmd := exec.Command("make", "install-archangel")
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		warnLine("!! archangel did not build (%v): run `make install-archangel` in %s\n%s", err, dir, out)
+		return
+	}
+	if !stamp().Equal(before) {
+		fmt.Println("  " + label(styAdd, "built", "archangel", "log out and in (or restart `archangel watch`) to run the new one"))
+	}
 }
 
 func makeLink(env *Env, entry string) error {
