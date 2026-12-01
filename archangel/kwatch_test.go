@@ -12,8 +12,20 @@ func TestKdecide(t *testing.T) {
 	ghost := []kfinding{{conn: "DP-3", kind: kGhost}}
 	both := append(append([]kfinding{}, ghost...), wrong...)
 
+	raw := func(t *testing.T, st kstate, fs []kfinding, since time.Duration, want kact) kstate {
+		t.Helper()
+		st, got := kdecide(st, fs, since)
+		if got != want {
+			t.Fatalf("got action %d want %d (state %+v)", got, want, st)
+		}
+		return st
+	}
+	// step is a finding on its second sighting: the first one never acts
 	step := func(t *testing.T, st kstate, fs []kfinding, since time.Duration, want kact) kstate {
 		t.Helper()
+		if since >= kGrace && kkey(fs) != st.key && kkey(fs) != "" {
+			st, _ = kdecide(st, fs, since)
+		}
 		st, got := kdecide(st, fs, since)
 		if got != want {
 			t.Fatalf("got action %d want %d (state %+v)", got, want, st)
@@ -54,6 +66,13 @@ func TestKdecide(t *testing.T) {
 	t.Run("ghost plus a real finding does re-apply", func(t *testing.T) {
 		st := step(t, kstate{}, both, late, kReapply)
 		step(t, st, both, late, kNotify)
+	})
+	t.Run("a finding seen once does nothing", func(t *testing.T) {
+		st := raw(t, kstate{}, wrong, late, kNothing)
+		st = raw(t, st, nil, late, kNothing) // gone again: not even "cleared"
+		st = raw(t, st, ghost, late, kNothing)
+		st = raw(t, st, wrong, late, kNothing) // a different one each time
+		raw(t, st, wrong, late, kReapply)
 	})
 	t.Run("nothing inside the grace, state untouched", func(t *testing.T) {
 		st := step(t, kstate{}, wrong, kGrace-time.Millisecond, kNothing)

@@ -19,6 +19,8 @@
 .scripts/gomodrename.sh
 .scripts/hypr-doc-gen
 .scripts/hyprx
+.scripts/hl-run
+.scripts/glass
 .scripts/imports
 .scripts/layout-switcher.sh
 .scripts/menu/common

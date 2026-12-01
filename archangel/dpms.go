@@ -36,7 +36,8 @@ func screensOff() bool {
 // dpmsDispatch is the one place DPMS is sent to Hyprland.
 func dpmsDispatch(on bool) error {
 	out, err := exec.Command("hyprctl", "dispatch", dpmsLua(on)).CombinedOutput()
-	if err != nil {
+	// hyprctl exits 0 on a dispatch Hyprland refused: the text says so
+	if err != nil || strings.HasPrefix(string(out), "error") {
 		return fmt.Errorf("hyprctl dispatch dpms %s: %v %s", onOff(on), err, strings.TrimSpace(string(out)))
 	}
 	return nil

@@ -125,6 +125,85 @@ Popout {
         }
     }
 
+    // Which machine a monitor shows (KVM), as one pill per host, the lit
+    // one being the host on screen now. Modelled on ScaleRow: same pills,
+    // same colours, same keyboard cursor (arrows / h / l move it, Return
+    // applies). `hosts` is the structure (Sys.inputHosts, changes only on
+    // hotplug or config change) and `current` the live answer (Sys.inputNow);
+    // Sys.setInput echoes a click into `current` at once, so the pill lights
+    // without any local copy here. A current of "?" matches no pill.
+    component SourceRow: Item {
+        id: src
+        property string name
+        property var hosts: []
+        property string current: ""
+        signal picked(string host)
+        property string pick: ""
+        onCurrentChanged: pick = current
+        Component.onCompleted: pick = current
+        onActiveFocusChanged: if (!activeFocus) pick = current
+
+        width: displayPopout.contentWidth
+        height: 20
+        activeFocusOnTab: true
+        Keys.onLeftPressed: src.hstep(-1)
+        Keys.onRightPressed: src.hstep(1)
+        Keys.onReturnPressed: event => { if (!event.isAutoRepeat) src.apply(src.pick); }
+        Keys.onEnterPressed: event => { if (!event.isAutoRepeat) src.apply(src.pick); }
+        function hstep(d) {
+            if (src.hosts.length === 0) return;
+            let i = src.hosts.indexOf(src.pick);
+            if (i < 0) i = d > 0 ? -1 : src.hosts.length;
+            src.pick = src.hosts[Math.max(0, Math.min(src.hosts.length - 1, i + d))];
+        }
+        function apply(h) {
+            src.pick = h;
+            if (h === src.current) return;
+            src.picked(h);
+        }
+
+        Rectangle {
+            anchors { fill: parent; margins: -3 }
+            radius: 5
+            color: src.activeFocus ? Theme.track : "transparent"
+        }
+        Text {
+            text: src.name
+            anchors.verticalCenter: parent.verticalCenter
+            font.family: Theme.font; font.pixelSize: 11
+            color: Theme.text
+        }
+        Row {
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            spacing: 4
+            Repeater {
+                model: src.hosts
+                Rectangle {
+                    required property var modelData
+                    readonly property bool on: modelData === src.current
+                    width: pill.width + 10; height: 16; radius: 4
+                    color: on ? Theme.accent
+                         : (pillArea.containsMouse ? Theme.track : "transparent")
+                    border.width: src.activeFocus && modelData === src.pick ? 1 : 0
+                    border.color: Theme.bright
+                    Text {
+                        id: pill
+                        anchors.centerIn: parent
+                        text: Sys.inputLabel(modelData)
+                        font.family: Theme.font; font.pixelSize: 10
+                        color: parent.on ? Theme.accentText : Theme.dim
+                    }
+                    MouseArea {
+                        id: pillArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: src.apply(modelData)
+                    }
+                }
+            }
+        }
+    }
+
     Column {
         visible: displayPopout.currentTab === "screen"
         width: displayPopout.contentWidth
@@ -381,10 +460,29 @@ Popout {
 
         Repeater {
             model: Sys.monitors
-            ScaleRow {
-                name: modelData
-                scale: Sys.monScales[modelData] ?? 1
+            Column {
+                width: displayPopout.contentWidth
+                spacing: 6
+                ScaleRow {
+                    name: modelData
+                    scale: Sys.monScales[modelData] ?? 1
+                }
+                SourceRow {
+                    visible: hosts.length > 0
+                    hosts: Sys.inputHosts[modelData] ?? []
+                    current: Sys.inputNow[modelData] ?? ""
+                    onPicked: h => Sys.setInput(modelData, h)
+                }
             }
+        }
+
+        // every monitor at once: lit only when they all agree
+        SourceRow {
+            visible: Sys.hasInputs
+            name: "all"
+            hosts: Sys.inputUnion
+            current: Sys.inputAllNow
+            onPicked: h => Sys.setInputAll(h)
         }
 
         Rectangle {

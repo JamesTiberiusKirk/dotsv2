@@ -26,6 +26,10 @@ import (
 //	ext <connector> <pct>  external DDC monitor, as last applied/read
 //	refreshed N            bumped by each re-detect + re-read of the externals
 //	screens on|off         off = turned off on purpose (dpms.go), not Hyprland's say-so
+//	host <name>            this machine (kvm.go: inputLines and the lines below)
+//	inputlabel <host> <label>
+//	inputs <connector> <host>,<host>,...   hosts that monitor can show, config order
+//	input <connector> <host|?>             what it shows now
 //
 // Everything here is a file read: no hyprctl, no ddcutil, so the 1s tick can
 // call it for free. Changes made by a separate `archangel` CLI process show up on
@@ -57,8 +61,9 @@ func publish() {
 			fmt.Fprintf(&b, "bl %s %d\n", filepath.Base(dev), pct)
 		}
 	}
-	if extSrv != nil {
-		vals, n := extSrv.values()
+	srv := extSrv.Load()
+	if srv != nil {
+		vals, n := srv.values()
 		fmt.Fprintf(&b, "refreshed %d\n", n)
 		conns := make([]string, 0, len(vals))
 		for c := range vals {
@@ -70,6 +75,13 @@ func publish() {
 		}
 	}
 	fmt.Fprintf(&b, "screens %s\n", onOff(!screensOff()))
+	// KVM lines, after the old ones (plan-kvm.md, the contract)
+	var src map[string]string
+	if srv != nil {
+		src = srv.inputSources()
+	}
+	e := realMonEnv()
+	b.WriteString(inputLines(cfg(), cfgHostname(), monOutputs(e), src))
 
 	pubMu.Lock()
 	defer pubMu.Unlock()

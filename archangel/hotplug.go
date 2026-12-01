@@ -206,7 +206,12 @@ func hotplugReact(e monEnv) {
 		logf("hotplug: ignored, screens are off")
 		return
 	}
-	monSettleApply(e, "archangel watch hotplug")
+	// asked again after the settle: idle can turn the screens off inside it,
+	// and the apply would wake them with the record still saying off
+	if !monSettleApplyUnless(e, "archangel watch hotplug", hotplugIgnored) {
+		logf("hotplug: dropped, the screens went off during the settle")
+		return
+	}
 	wp := filepath.Join(os.Getenv("HOME"), ".scripts/menu/common/wallpaper.sh")
 	if err := exec.Command("timeout", "30", wp, "--current").Run(); err != nil {
 		logf("hotplug: wallpaper: %v", err)
@@ -215,14 +220,22 @@ func hotplugReact(e monEnv) {
 
 // monSettleApply is what the old layout shell script did with no argument: wait for the
 // connected set to hold still, apply, then check for a stuck monitor.
-func monSettleApply(e monEnv, caller string) {
+func monSettleApply(e monEnv, caller string) { monSettleApplyUnless(e, caller, nil) }
+
+// monSettleApplyUnless: as monSettleApply, but skip (asked after the settle)
+// can call the apply off. Reports whether it applied.
+func monSettleApplyUnless(e monEnv, caller string, skip func() bool) bool {
 	defer kSettling()() // the kernel check stays out until this is over
 	secs, ok := settled(func() string { return connectedSet(e.root) }, time.Sleep, settleStill, settleMax)
 	if !ok {
 		logf("hotplug: connected set still moving after %ds, applying anyway", secs)
 	}
+	if skip != nil && skip() {
+		return false
+	}
 	monApply(e) // logs and notifies on failure; the stuck check is worth running anyway
 	checkStuck(e, caller)
+	return true
 }
 
 // hotplugServe listens on Hyprland's event socket until the session ends.

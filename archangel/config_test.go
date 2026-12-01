@@ -249,3 +249,38 @@ func TestCfgHostname(t *testing.T) {
 		t.Error("empty hostname")
 	}
 }
+
+// The daemon follows config edits; a file that does not parse changes nothing.
+func TestCfgFollow(t *testing.T) {
+	d := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", d)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("HOSTNAME", "h")
+	t.Setenv("PATH", t.TempDir()) // no notify-send
+	dir := filepath.Join(d, "archangel")
+	os.MkdirAll(dir, 0o755)
+	writeCfg(t, dir, "common.yaml", "mon:\n  brightness:\n    step: 7\n")
+	setCfg(mustLoad(t, dir, "h"))
+	t.Cleanup(func() { setCfg(nil) })
+	stamp := cfgMtimes()
+	if cfgFollow(stamp) != stamp {
+		t.Error("nothing changed, yet the stamp moved")
+	}
+	writeCfg(t, dir, "h.yaml", "mon:\n  brightness:\n    step: 9\n")
+	stamp = cfgFollow(stamp)
+	if cfg().Mon.Brightness.Step != 9 {
+		t.Errorf("not reloaded: step %d", cfg().Mon.Brightness.Step)
+	}
+	writeCfg(t, dir, "h.yaml", "mon:\n  nonsense: 1\n")
+	if next := cfgFollow(stamp); next == stamp || cfg().Mon.Brightness.Step != 9 {
+		t.Errorf("a broken file must keep the running config: step %d", cfg().Mon.Brightness.Step)
+	}
+}
+
+func TestIsNumber(t *testing.T) {
+	for s, want := range map[string]bool{"1": true, "1.25": true, " 2 ": true, "-1": true, "nan": false, "inf": false, "0x10": false, "1e3": false, "": false, "1.": false} {
+		if isNumber(s) != want {
+			t.Errorf("isNumber(%q) = %v", s, !want)
+		}
+	}
+}

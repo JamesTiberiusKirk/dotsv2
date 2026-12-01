@@ -40,6 +40,7 @@ var routes = map[string]*route{
 	"mon save":        {fn: func(a []string) error { return monSave(realMonEnv()) }},
 	"mon scale":       {fn: monScaleCmd},
 	"mon dpms":        {fn: func(a []string) error { return dpmsCmd(at(a, 0)) }},
+	"mon input":       {fn: inputCmd, notify: true},
 	"mon bright":      {fn: func(a []string) error { return brightnessCmd(at(a, 0), at(a, 1), at(a, 2)) }, notify: true},
 	"mon screen":      {fn: func(a []string) error { return screenLatched(at(a, 0)) }, notify: true},
 	"mon layout":      {fn: func(a []string) error { return layoutCmd(at(a, 0)) }, notify: true},
@@ -167,6 +168,13 @@ display (always on)
   mon save                       record what is on screen as this monitor set's saved layout
   mon scale <output> <n>         change one output's scale, shift what is attached to it, apply
   mon dpms on|off|status         screens off on purpose (the daemon records it); on also settles and applies
+
+screens shared between machines (monitors with mon.inputs; see plan-kvm.md)
+  mon input status               "<connector> <identity> <host|?>" per configured monitor
+  mon input <connector|all> <host>   show that host's input on one monitor or every monitor
+  mon input here                 every screen to this machine
+  mon input next                 every screen to the next host in config order
+  mon input toggle               away when every screen is here, else back here
 
 brightness
   mon bright up|down             no target: locked moves every monitor, unlocked moves the focused one

@@ -20,7 +20,7 @@ wifi_con() { nmcli -t -f NAME,TYPE con show --active | awk -F: '$2=="802-11-wire
 HOST=${HOSTNAME:-$(cat /etc/hostname)}
 uses_monitors_lua() { grep -qs 'monitors.lua' "$HOME/.config/hypr/hosts/$HOST.lua"; }
 MODES="${XDG_RUNTIME_DIR:-/tmp}/ultrasave-modes"
-rerun_monitors() { "$HOME/go/bin/archangel" mon apply --settle || true; }   # re-runs monitors.lua, loud on error
+rerun_monitors() { "$HOME/go/bin/archangel" mon apply --settle || true; }   # re-runs monitors.lua; archangel notifies on error
 
 # Lowest refresh each lit monitor offers at its current resolution, "name mode".
 min_modes() {

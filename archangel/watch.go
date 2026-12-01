@@ -57,6 +57,7 @@ func watch() error {
 
 	orient, stable := orientNormal, 0
 	exts := externalsConnected()
+	cfgStamp := cfgMtimes()
 
 	for range time.Tick(time.Second) {
 		// Hyprland exiting takes its runtime directory with it. Without this
@@ -74,12 +75,21 @@ func watch() error {
 		}
 		// a monitor came or went: the DDC map is stale until re-detected
 		if now := externalsConnected(); now != exts {
-			exts = now
-			logf("externals: %q", exts)
-			if extSrv != nil {
-				extSrv.reqs <- extReq{refresh: true}
+			logf("externals: %q", now)
+			// Never wait on the worker: with a full queue (a hung ddcutil
+			// behind it) this loop would stop, and with it the session check
+			// above. exts stays as it was, so the next second asks again.
+			if srv := extSrv.Load(); srv == nil {
+				exts = now
+			} else {
+				select {
+				case srv.reqs <- extReq{refresh: true}:
+					exts = now
+				default:
+				}
 			}
 		}
+		cfgStamp = cfgFollow(cfgStamp)
 		publish()
 	}
 	return nil

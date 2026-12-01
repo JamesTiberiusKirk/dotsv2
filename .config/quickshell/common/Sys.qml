@@ -146,8 +146,8 @@ Singleton {
     // ext`, which is a ddcutil detect (seconds), so only on panel open, never
     // on a heartbeat and never after a write (that would rebuild the slider
     // Repeater mid-drag — the trap monitors/backlights both warn about).
-    // On the Duo the daemon reads them instead (duoState below); this probe is
-    // the fallback for a host without `archangel watch`.
+    // With the daemon running it reads them instead (duoState below); this
+    // probe is the fallback for a host without `archangel watch`.
     property var externals: []
     property string extRaw: ""
     Process {
@@ -407,6 +407,9 @@ Singleton {
         if (!text) return; // mid-write: the next change event brings the rest
         const devs = [], ext = [];
         let refreshed = root.duoRefreshed;
+        // monitor inputs (KVM): all stay empty when the daemon writes none
+        let dHost = "";
+        const dLabels = {}, dHosts = {}, dNow = {};
         for (const line of text.split("\n")) {
             const f = line.trim().split(/\s+/);
             switch (f[0]) {
@@ -418,7 +421,27 @@ Singleton {
             case "bl": devs.push({ name: f[1], pct: Number(f[2]) }); break;
             case "ext": ext.push({ name: f[1], pct: Number(f[2]) }); break;
             case "refreshed": refreshed = Number(f[1]); break;
+            case "host": dHost = f[1] ?? ""; break;
+            case "inputlabel": if (f.length > 2) dLabels[f[1]] = f.slice(2).join(" "); break;
+            case "inputs": if (f.length > 2) dHosts[f[1]] = f[2].split(",").filter(h => h !== ""); break;
+            case "input": if (f.length > 2) dNow[f[1]] = f[2]; break;
             }
+        }
+        // who and what now: reassigned on every update, nothing is built from them
+        root.daemonHost = dHost;
+        root.inputLabels = dLabels;
+        root.inputNow = dNow;
+        // which hosts a monitor can show: the selector rows are built from
+        // this, so it is only reassigned when its content changed
+        const hKey = Object.keys(dHosts).map(k => k + ":" + dHosts[k].join(",")).join(";");
+        if (hKey !== root.inputKey) {
+            const union = [];
+            for (const k of Object.keys(dHosts))
+                for (const h of dHosts[k])
+                    if (!union.includes(h)) union.push(h);
+            root.inputKey = hKey;
+            root.inputHosts = dHosts;
+            root.inputUnion = union;
         }
         devs.sort((a, b) => root.blRank(a.name) - root.blRank(b.name));
         for (let i = 0; i < devs.length; i++)
@@ -437,6 +460,52 @@ Singleton {
             root.externals = ext;
     }
 
+    // ---- monitor inputs (KVM) ----
+    // From the daemon's state file only; every one of these stays empty on a
+    // host without `archangel watch` or without mon.inputs configured, and the
+    // display panel then shows nothing extra. Same split as monitors/monScales:
+    // inputHosts (connector -> [host], config order) and inputUnion drive the
+    // selector rows and change only when their content does (inputKey is the
+    // joined string compared first); inputNow (connector -> host now, "?" =
+    // unknown) is rewritten on every update and on every click.
+    property string daemonHost: ""          // this machine, as the daemon names it
+    property var inputLabels: ({})          // host -> label
+    property var inputHosts: ({})
+    property var inputUnion: []             // every host any monitor can show, first seen first
+    property string inputKey: ""
+    property var inputNow: ({})
+    readonly property bool hasInputs: Object.keys(inputHosts).length > 0
+    // The host every monitor with inputs shows right now, "" when they differ
+    // (or any is unknown): the `all` row lights from this.
+    readonly property string inputAllNow: {
+        const ks = Object.keys(inputHosts);
+        if (ks.length === 0) return "";
+        const h = inputNow[ks[0]] ?? "";
+        for (const k of ks)
+            if ((inputNow[k] ?? "") !== h) return "";
+        return h === "?" ? "" : h;
+    }
+    function inputLabel(host) { return inputLabels[host] || host; }
+    // Local echo first (like setBrightnessSync), then the CLI. A switch that
+    // did not land changes nothing in the state file, so no update would ever
+    // correct the echo: inputEcho re-reads the file a moment later.
+    Timer { id: inputEcho; interval: 3000; onTriggered: duoState.reload() }
+    function setInput(conn, host) {
+        const m = Object.assign({}, inputNow);
+        m[conn] = host;
+        inputNow = m;
+        Quickshell.execDetached(["sh", "-c", "~/go/bin/archangel mon input " + conn + " " + host]);
+        inputEcho.restart();
+    }
+    function setInputAll(host) {
+        const m = Object.assign({}, inputNow);
+        for (const k of Object.keys(inputHosts))
+            if (inputHosts[k].includes(host)) m[k] = host;
+        inputNow = m;
+        Quickshell.execDetached(["sh", "-c", "~/go/bin/archangel mon input all " + host]);
+        inputEcho.restart();
+    }
+
     // Zenbook Duo keyboard backlight. The firmware exposes no readable node, so
     // the level is whatever archangel(1) last set (it pushes via the osd ipc handler);
     // duoKbd just tracks whether the keyboard is docked at all.
@@ -444,7 +513,7 @@ Singleton {
     property bool duoKbd: false
     // "<docked> <level> <bottom-screen>" — level comes from archangel's runtime file so
     // a quickshell restart picks the real value back up instead of guessing 0.
-    // Only on a host without `archangel watch`; on the Duo the state file
+    // Only on a host without `archangel watch`; with the daemon the state file
     // (applyDuoState) carries all three.
     Process {
         id: duoKbdProbe
@@ -464,7 +533,7 @@ Singleton {
         }
     }
     Timer {
-        interval: 5000; running: !root.isDuo; repeat: true; triggeredOnStart: true
+        interval: 5000; running: !root.hostDaemon; repeat: true; triggeredOnStart: true
         onTriggered: duoKbdProbe.running = true
     }
 

@@ -201,6 +201,14 @@ reg("", {
     { "XF86AudioPrev",         dsp.exec_cmd("playerctl previous"),   "Previous track", { locked = true } },
 })
 
+-- Monitor inputs (KVM): one key. Sends every screen to the other machine when
+-- they are all here, pulls them back otherwise. Locked: when the screens show
+-- another machine this one may be on its lock screen, and the pull has to
+-- work from there.
+reg("SUPER + SHIFT + ", {
+    { "I", dsp.exec_cmd("~/go/bin/archangel mon input toggle"), "Switch every screen between this machine and the next", { locked = true } },
+})
+
 -- Clamshell: every lid edge re-runs the screen layout. monitors.lua reads the
 -- lid itself and darkens the built-in panels while it is shut with an external
 -- plugged in. Locked: it has to fire on the lock screen too. Not in reg(): a

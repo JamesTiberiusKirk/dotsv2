@@ -58,6 +58,7 @@ Singleton {
         "display": "monitor",
         "display/rotate": "rotate-right",
         "display/layout": "view-grid",
+        "display/screens": "monitor-multiple",
         "display/night light temp": "white-balance-sunny",
         "power": "power",
         "record": "video",
@@ -93,6 +94,17 @@ Singleton {
         // writes a monitors.conf the lua config never reads, then reloads,
         // which re-applies the saved layout — it could never change anything.
         rows.push({ path: "display/save arrangement", icon: "view-grid", cmd: root.home + "/go/bin/archangel mon save" });
+
+        // KVM: which machine the monitors show. Only when the daemon reports
+        // inputs; SUPER+SHIFT+I toggles the same thing; plus one row per host.
+        if (Sys.hasInputs) {
+            rows.push(
+                { path: "display/screens/bring here", icon: "monitor-multiple", cmd: archangel + " mon input here" },
+                { path: "display/screens/send to next", icon: "send", cmd: archangel + " mon input next" });
+            for (const h of Sys.inputUnion)
+                rows.push({ path: "display/screens/to " + Sys.inputLabel(h).replace(/\//g, "-"), icon: "monitor",
+                            cmd: archangel + " mon input all " + h });
+        }
 
         rows.push(
             { path: "display/glass " + mark(Sys.glassOn), icon: "palette", run: () => Sys.setLook("glass", !Sys.glassOn) },

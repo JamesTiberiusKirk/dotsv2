@@ -23,7 +23,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -34,7 +33,7 @@ type monEnv struct {
 	state string // $XDG_STATE_HOME
 	run   string // $XDG_RUNTIME_DIR
 	host  string
-	cfg   *Config // nil = the process-wide one (cfg())
+	cfg   *Config // nil = the process-wide one (cfg()), which the daemon reloads
 }
 
 // conf is the config this env reads rules from.
@@ -62,7 +61,7 @@ func realMonEnv() monEnv {
 	if host == "" {
 		host = "unknown"
 	}
-	return monEnv{root: os.Getenv("MONITORS_ROOT"), state: state, run: run, host: host, cfg: cfg()}
+	return monEnv{root: os.Getenv("MONITORS_ROOT"), state: state, run: run, host: host}
 }
 
 // monRule is one screen's rule. scale and transform stay as the text they were
@@ -222,7 +221,17 @@ func monRules(e monEnv) ([]monRule, []monOutput, string) {
 		r, ok := saved[o.id]
 		if !ok {
 			if d, found := e.conf().Mon.Defaults[o.conn]; found {
-				r = monRule{mode: d.Mode, pos: d.Position, scale: d.Scale}
+				// a field the config leaves out takes the fallback's value
+				r = monFallback
+				if d.Mode != "" {
+					r.mode = d.Mode
+				}
+				if d.Position != "" {
+					r.pos = d.Position
+				}
+				if d.Scale != "" {
+					r.scale = d.Scale
+				}
 			} else {
 				r = monFallback
 			}
@@ -261,7 +270,12 @@ func monRules(e monEnv) ([]monRule, []monOutput, string) {
 			}
 			if rot.Transform != "" && rot.Transform != "0" {
 				top.transform, bottom.transform = rot.Transform, rot.Transform
-				top.pos, bottom.pos = rot.Top, rot.Bottom
+				if rot.Top != "" {
+					top.pos = rot.Top
+				}
+				if rot.Bottom != "" {
+					bottom.pos = rot.Bottom
+				}
 			} else {
 				top.transform, bottom.transform = "0", "0"
 			}
@@ -310,10 +324,11 @@ func monRules(e monEnv) ([]monRule, []monOutput, string) {
 	return out, outs, profile
 }
 
-func isNumber(s string) bool {
-	_, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
-	return err == nil
-}
+// isNumber: plain decimals only. ParseFloat also takes nan, inf, hex and
+// exponents, which a corrupt saved layout would have printed into the Lua.
+var numberRe = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
+
+func isNumber(s string) bool { return numberRe.MatchString(strings.TrimSpace(s)) }
 
 // plain is the human and script form: one screen per line, key=value, keys
 // sorted. Same shape the Lua dry run printed.
@@ -367,7 +382,11 @@ func writeMonMap(e monEnv, outs []monOutput, profile string) {
 	for _, o := range outs {
 		fmt.Fprintf(&b, "%s %s\n", o.conn, o.id)
 	}
-	os.WriteFile(filepath.Join(e.run, "hypr-monitors"), []byte(b.String()), 0644)
+	// tmp + rename: the shell reads this file and must never see it half-written
+	file := filepath.Join(e.run, "hypr-monitors")
+	if os.WriteFile(file+".tmp", []byte(b.String()), 0644) == nil {
+		os.Rename(file+".tmp", file)
+	}
 }
 
 func monConf(flag string) error {

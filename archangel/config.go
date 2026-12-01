@@ -76,6 +76,10 @@ type CfgMon struct {
 	Rotation   map[string]CfgRotation `yaml:"rotation"`
 	Autorotate bool                   `yaml:"autorotate"`
 	Brightness CfgBrightness          `yaml:"brightness"`
+	// KVM: which input each monitor shows for each machine (identity -> host
+	// -> input), and what the shell calls each host.
+	Inputs      CfgInputs         `yaml:"inputs"`
+	InputLabels map[string]string `yaml:"input_labels"`
 }
 
 type CfgOutput struct {
@@ -234,4 +238,38 @@ func mergeNode(base, over *yaml.Node) *yaml.Node {
 		}
 	}
 	return base
+}
+
+// cfgMtimes is a fingerprint of the two config files (size and mtime each).
+func cfgMtimes() string {
+	var b strings.Builder
+	for _, name := range []string{"common.yaml", cfgHostname() + ".yaml"} {
+		if st, err := os.Stat(filepath.Join(cfgDir(), name)); err == nil {
+			fmt.Fprintf(&b, "%s %d %d;", name, st.Size(), st.ModTime().UnixNano())
+		}
+	}
+	return b.String()
+}
+
+// cfgFollow reloads the daemon's config when a file changed. `mon conf` reads
+// the files on every run, so without this an edited rule reached Hyprland but
+// not the daemon, whose kernel check then "repaired" screens that were right.
+// A file that does not parse keeps the config that was running. Sections
+// switching on or off (input, mon.inputs) still need a daemon restart: their
+// watchers are started once.
+func cfgFollow(stamp string) string {
+	now := cfgMtimes()
+	if now == stamp {
+		return stamp
+	}
+	c, err := loadConfig(cfgDir(), cfgHostname())
+	if err != nil {
+		logf("config: changed but not loaded: %v", err)
+		notifyCritical("archangel: config error", err.Error()+"\nStill running on the config from before the edit.")
+		return now
+	}
+	setCfg(c)
+	logf("config: reloaded")
+	kTouch()
+	return now
 }

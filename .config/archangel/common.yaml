@@ -6,3 +6,19 @@ mon:
     step: 5       # percent per brightness key press
     fine_step: 1  # percent per press near the bottom
     fine_at: 5    # "near the bottom" means at or below this percent
+  # KVM: the monitors are cabled to several machines. Keyed by monitor identity
+  # (maker-model-serial, see `archangel mon conf`), so it is the same everywhere.
+  # Under each monitor: hostname -> the input that machine is plugged into
+  # (DisplayPort-1/2, HDMI-1/2, DVI-1/2, VGA-1/2, or a raw 0x.. VCP 0x60 value).
+  # Host order here is the order `mon input next` walks.
+  inputs:
+    CND-MPG322UX24:       # MSI
+      deathstar: DisplayPort-1
+      binstar: DisplayPort-2
+    ACR-VG271U-116146ca:  # Acer
+      deathstar: HDMI-2
+      binstar: HDMI-1
+  # what the shell calls each host (hostname -> label)
+  input_labels:
+    deathstar: pc
+    binstar: laptop

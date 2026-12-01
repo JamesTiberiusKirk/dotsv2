@@ -87,17 +87,25 @@ type kstate struct {
 // kdecide: one re-apply per distinct problem, then one notification, then
 // quiet until the findings change. Ghosts are never re-applied (the hint says
 // it does not free them): notify once. Inside the grace nothing happens.
+//
+// A finding is acted on the second time it is seen, never the first. One
+// reading proves nothing: a tick can land between the kernel seeing a plug and
+// Hyprland lighting the screen, or in the middle of a modeset another process
+// started (the CLI's apply, a config reload), which the grace cannot know of.
 func kdecide(st kstate, fs []kfinding, since time.Duration) (kstate, kact) {
 	if since < kGrace {
 		return st, kNothing
 	}
 	key := kkey(fs)
 	if key != st.key {
+		acted := st.reapplied || st.notified
 		st = kstate{key: key}
-		if key == "" {
+		if key == "" && acted {
 			return st, kCleared
 		}
-	} else if key == "" {
+		return st, kNothing // first sighting
+	}
+	if key == "" {
 		return st, kNothing
 	}
 	switch {
