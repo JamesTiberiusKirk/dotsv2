@@ -6,3 +6,4 @@ ntp
 ntp-runit
 rtkit
 earlyoom
+scx-scheds

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Keep the desktop snappy under CPU load (builds, agents) with no per-app rules.
+# scx_lavd (sched_ext, kernel 6.12+) favours tasks that wake often and run short
+# (shell, mpv, Hyprland) over long CPU grinders. If it crashes or stalls, the
+# kernel drops back to the stock scheduler by itself; runit restarts it.
+# --autopower follows power-profiles-daemon (battery vs performance).
+exec 2>&1
+# scx_utils panics without debugfs; Artix does not mount it at boot.
+mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug
+exec scx_lavd --autopower
