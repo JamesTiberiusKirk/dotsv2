@@ -21,6 +21,11 @@
 - Discussions are ALWAYS to be one ONE POINT AT A TIME
   - per point you want the developer to EITHER agree, disagree, discuss further
   - always label points with the total, e.g. "point 2 of 10", never just "point 2" 
+  - a point must hold a real choice. If the answer is obvious, or I already
+    gave a rule that covers it, do not raise it: apply the rule and write a
+    decision line
+  - once I answer a point with a rule ("archive it", "delete docs"), that rule
+    covers every later item of the same kind
 - For any task touching 3+ files: produce a written plan, discuss in a back and forth conversation with the dev, wait for approval.
 - When there are real alternatives, name them briefly and recommend one.
   Don't hand me an option menu with no pick.
