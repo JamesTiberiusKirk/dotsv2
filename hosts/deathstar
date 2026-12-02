@@ -51,6 +51,9 @@
 .claude/cut-the-crap.md
 .claude/icons
 
+# agent-browser (config file only, the folder also holds saved logins)
+.agent-browser/config.json
+
 # xfce helpers
 .local/share/xfce4/helpers/wezterm.desktop
 

@@ -1,5 +1,6 @@
 7zip
 act
+agent-browser-bin
 alacritty
 alsa-utils
 apple_hyprcursor

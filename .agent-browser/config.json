@@ -1,0 +1,5 @@
+{
+  "headed": true,
+  "colorScheme": "dark",
+  "args": "--class=pw-browser\n--ozone-platform=wayland\n--enable-features=UseOzonePlatform,WaylandWindowDecorations\n--ignore-gpu-blocklist\n--force-dark-mode\n--start-maximized"
+}
