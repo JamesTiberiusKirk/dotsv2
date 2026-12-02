@@ -102,6 +102,12 @@ hl.config({
         key_press_enables_dpms  = true,
     },
 
+    render = {
+        -- since Hyprland 0.57 every fullscreen window flips the HDR-capable
+        -- externals into HDR: a mode-switch flash, then washed-out SDR content
+        cm_auto_hdr = 0,
+    },
+
     ecosystem = {
         no_donation_nag = true,
     },
