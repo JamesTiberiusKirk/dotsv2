@@ -27,6 +27,10 @@
   - once I answer a point with a rule ("archive it", "delete docs"), that rule
     covers every later item of the same kind
 - For any task touching 3+ files: produce a written plan, discuss in a back and forth conversation with the dev, wait for approval.
+- Planned work is ALWAYS implemented by Sonnet subagents, never in the main loop.
+  - write the plan as task cards a Sonnet subagent can build on its own
+  - the main loop only plans, coordinates and reviews what comes back
+  - trivial changes (see above) stay in the main loop
 - When there are real alternatives, name them briefly and recommend one.
   Don't hand me an option menu with no pick.
 - When I say "go" or "do it", that's your green light to implement. Not before.
