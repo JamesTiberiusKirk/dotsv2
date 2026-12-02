@@ -111,6 +111,8 @@ func runSync(env *Env, opts syncOpts) error {
 	renderSystemPlan(append(append([]sysAction{}, sysActs...), svcActs...))
 	warnMissingServices(svcMissing)
 	renderPkgPlan(work)
+	plugs := missingPlugins(dir)
+	renderPlugPlan(plugs)
 
 	// dots-link is changing upstream: this binary must not apply a plan its own
 	// new code would compute differently. Merge + rebuild, then stop.
@@ -120,7 +122,7 @@ func runSync(env *Env, opts syncOpts) error {
 		info("nothing in $HOME is touched; re-run `dots-link sync` with the new binary to apply the plan above")
 	}
 
-	if len(acts) == 0 && len(sysActs) == 0 && len(svcActs) == 0 && work.empty() && st != mergeFastForward && st != mergeClean {
+	if len(acts) == 0 && len(sysActs) == 0 && len(svcActs) == 0 && work.empty() && len(plugs) == 0 && st != mergeFastForward && st != mergeClean {
 		info("nothing to do")
 		return nil
 	}
@@ -233,6 +235,11 @@ func applySync(env *Env, dir string, st mergeStatus, acts []action, work pkgWork
 	}
 
 	if err := installPackages(missingPkgs(dir, env.Host), yes); err != nil {
+		return err
+	}
+
+	// Plugins after packages (hyprpm ships with one), re-read after the merge.
+	if err := installPlugins(missingPlugins(dir), yes); err != nil {
 		return err
 	}
 

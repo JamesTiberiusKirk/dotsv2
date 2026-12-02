@@ -156,6 +156,12 @@ then applies the merge and the link/unlink fixups together.
 `.config/*`, and `.scripts/*`, and only ever unlinks links whose target is inside
 the repo. Nothing else is at risk.
 
+**Hyprland plugins:** `.config/installed_packages/hyprpm.txt` lists them, one
+`name url` per line, for every host that has `hyprpm`. `sync` compares the list
+with `hyprpm list` and runs `hyprpm add` / `hyprpm enable` for what is missing or
+switched off. Needs a live Hyprland session; without one they are skipped with a
+warning and offered again next time.
+
 ```
 dots-link sync
 dots-link sync --dry-run

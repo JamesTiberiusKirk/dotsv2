@@ -70,3 +70,25 @@ func TestFilterInstalledAsksPacman(t *testing.T) {
 		t.Fatalf("filterInstalled = %v, want only the made-up package", got)
 	}
 }
+
+// The plugin list is "name url" per line, and `hyprpm list` output (colour
+// codes and box drawing included) is read into name -> enabled.
+func TestPlugins(t *testing.T) {
+	got := parsePlugins("# hyprland plugins\nhyprglass https://x/hyprglass\n\nbroken-line\ndynamic-cursors https://x/dc\n")
+	if len(got) != 2 || got[0].name != "hyprglass" || got[1].url != "https://x/dc" {
+		t.Fatalf("parsePlugins = %+v", got)
+	}
+
+	list := "\x1b[0m→\x1b[0m Repository HyprGlass (by hyprnux):\n  │ Plugin hyprglass\n  └─ enabled: \x1b[32mtrue\n\x1b[0m\n" +
+		"\x1b[0m→\x1b[0m Repository dynamic-cursors (by VirtCode):\n  │ Plugin dynamic-cursors\n  └─ enabled: \x1b[31mfalse\n\x1b[0m\n"
+	have := parseHyprpmList(list)
+	if on, ok := have["hyprglass"]; !ok || !on {
+		t.Fatalf("hyprglass should be enabled: %v", have)
+	}
+	if on, ok := have["dynamic-cursors"]; !ok || on {
+		t.Fatalf("dynamic-cursors should be installed but off: %v", have)
+	}
+	if _, ok := have["nope"]; ok {
+		t.Fatalf("unknown plugin reported: %v", have)
+	}
+}

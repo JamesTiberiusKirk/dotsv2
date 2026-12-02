@@ -164,14 +164,7 @@ if [ "$(findmnt -no FSTYPE /)" = btrfs ]; then
   fi
 fi
 
-# ---- hyprland plugins (best effort — needs hyprland headers/session) ----
-# Skipped on binstar for the same reason hypr/scripts/load-plugins.sh bails
-# there: hyprglass stops layer surfaces (the quickshell bar) rendering at all on
-# an output with a transform, so the bar vanishes when archangel(1) rotates to
-# portrait. Without this guard a plain install.sh rerun re-enables and loads it.
-if [ "$HOST" != binstar ] && command -v hyprpm >/dev/null; then
-  hyprpm add https://github.com/hyprnux/hyprglass || true
-  hyprpm enable hyprglass || true
-fi
+# hyprland plugins: dots-link sync installs them from installed_packages/hyprpm.txt,
+# from inside a Hyprland session (hyprpm builds against the running one).
 
 echo "done. log out/in (or reboot) for shell + services to settle."
