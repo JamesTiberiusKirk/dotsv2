@@ -56,6 +56,19 @@
           "vertical" : true
         }
       }
+    },
+    {
+      "if" : {
+        "device" : {
+          "category" : "mouse",
+          "productID" : "0x615e",
+          "productName" : "XI-MK1_2",
+          "vendorID" : "0x1d50"
+        }
+      },
+      "scrolling" : {
+        "reverse" : true
+      }
     }
   ]
 }
