@@ -16,6 +16,8 @@ node_modules
 
 # workspacer roots: the repo folder is findable, its contents are not
 # (Launcher.qml adds the folders from workspaces.yaml)
+src/*/*/**
+# the same roots before the move to ~/src, for hosts not migrated yet
 Projects/*/**
 FyrmForge/*/**
 SportFreelancers/*/**

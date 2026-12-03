@@ -1,3 +1,5 @@
 #!/bin/sh
 # desc: Delete old system snapshots, keep the last 50
+# snapper needs btrfs: do nothing on hosts whose root is something else (deathstar, ext4)
+[ "$(findmnt -no FSTYPE /)" = btrfs ] || exit 0
 exec /usr/local/bin/job snapper sh -c 'snapper --config=root --quiet cleanup number && snapper --config=root --quiet cleanup timeline'

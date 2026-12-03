@@ -191,21 +191,29 @@ reg("", {
     { "XF86AudioLowerVolume",  dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),   "Volume down", { locked = true, repeating = true } },
     { "XF86AudioMute",         dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),  "Mute",        { locked = true, repeating = true } },
     { "XF86AudioMicMute",      dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),"Mute mic",    { locked = true, repeating = true } },
-    -- duo (repo: duo/) drives every panel backlight on the host + the OSD;
+    -- archangel (repo: archangel/) drives every panel backlight on the host + the OSD;
     -- same 5%/1%-near-bottom stepping the old brightnessctl one-liner had
-    { "XF86MonBrightnessUp",   dsp.exec_cmd("~/go/bin/duo brightness up"),   "Brightness up",   { locked = true, repeating = true } },
-    { "XF86MonBrightnessDown", dsp.exec_cmd("~/go/bin/duo brightness down"), "Brightness down", { locked = true, repeating = true } },
+    { "XF86MonBrightnessUp",   dsp.exec_cmd("~/go/bin/archangel mon bright up"),   "Brightness up",   { locked = true, repeating = true } },
+    { "XF86MonBrightnessDown", dsp.exec_cmd("~/go/bin/archangel mon bright down"), "Brightness down", { locked = true, repeating = true } },
     { "XF86AudioNext",         dsp.exec_cmd("playerctl next"),       "Next track",  { locked = true } },
     { "XF86AudioPause",        dsp.exec_cmd("playerctl play-pause"), "Play/pause",  { locked = true } },
     { "XF86AudioPlay",         dsp.exec_cmd("playerctl play-pause"), "Play/pause",  { locked = true } },
     { "XF86AudioPrev",         dsp.exec_cmd("playerctl previous"),   "Previous track", { locked = true } },
 })
 
+-- Monitor inputs (KVM): one key. Sends every screen to the other machine when
+-- they are all here, pulls them back otherwise. Locked: when the screens show
+-- another machine this one may be on its lock screen, and the pull has to
+-- work from there.
+reg("SUPER + SHIFT + ", {
+    { "I", dsp.exec_cmd("~/go/bin/archangel mon input toggle"), "Switch every screen between this machine and the next", { locked = true } },
+})
+
 -- Clamshell: every lid edge re-runs the screen layout. monitors.lua reads the
 -- lid itself and darkens the built-in panels while it is shut with an external
 -- plugged in. Locked: it has to fire on the lock screen too. Not in reg(): a
 -- switch is not a key, it does not belong in the cheatsheet.
-hl.bind("switch:Lid Switch", dsp.exec_cmd("~/.config/hypr/scripts/monitor-layout.sh"), { locked = true })
+hl.bind("switch:Lid Switch", dsp.exec_cmd("~/go/bin/archangel mon apply --settle"), { locked = true })
 
 -- ============================ SUBMAPS ============================
 
@@ -287,9 +295,11 @@ hl.define_submap("popout", function()
     replay(false)
     hl.bind("escape", dsp.exec_cmd("qs ipc call popouts closeAll"))
     hl.bind("escape", dsp.submap("reset"))
-    -- any other key closes the popouts too, without eating the keystroke:
-    -- non_consuming lets it reach the focused window as usual
-    hl.bind("catchall", dsp.exec_cmd("qs ipc call popouts closeAll"), { non_consuming = true })
+    -- No catchall bind here. It used to close the popouts on any other key,
+    -- but on Hyprland 0.57.2 (seen 2026-12-01) catchall also fires on mouse
+    -- buttons: every click inside a popout closed it right after the click
+    -- landed. Esc and
+    -- click-away (the dismiss layer in quickshell bar/Bar.qml) still close.
 end)
 
 -- Launcher mode: entered by the launcher while it is open. The ALT nav layer

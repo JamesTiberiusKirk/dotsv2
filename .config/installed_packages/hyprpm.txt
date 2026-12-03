@@ -1,0 +1,5 @@
+# Hyprland plugins for every Linux host, one "name url" per line.
+# name is what `hyprpm list` calls the plugin. dots-link sync adds and enables
+# whatever hyprpm does not have switched on yet.
+hyprglass https://github.com/hyprnux/hyprglass
+dynamic-cursors https://github.com/VirtCode/hypr-dynamic-cursors

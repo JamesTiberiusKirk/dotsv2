@@ -58,3 +58,37 @@ func TestListedBuilds(t *testing.T) {
 		t.Fatalf("listedPackages = %v, want [foo] — builds must not leak in", p)
 	}
 }
+
+// pacman itself is always installed where pacman runs, so it is the one name
+// that must be filtered out; a made-up one must survive.
+func TestFilterInstalledAsksPacman(t *testing.T) {
+	if _, err := exec.LookPath("pacman"); err != nil {
+		t.Skip("no pacman")
+	}
+	got := filterInstalled([]string{"pacman", "definitely-not-a-package-xyz"})
+	if len(got) != 1 || got[0] != "definitely-not-a-package-xyz" {
+		t.Fatalf("filterInstalled = %v, want only the made-up package", got)
+	}
+}
+
+// The plugin list is "name url" per line, and `hyprpm list` output (colour
+// codes and box drawing included) is read into name -> enabled.
+func TestPlugins(t *testing.T) {
+	got := parsePlugins("# hyprland plugins\nhyprglass https://x/hyprglass\n\nbroken-line\ndynamic-cursors https://x/dc\n")
+	if len(got) != 2 || got[0].name != "hyprglass" || got[1].url != "https://x/dc" {
+		t.Fatalf("parsePlugins = %+v", got)
+	}
+
+	list := "\x1b[0m→\x1b[0m Repository HyprGlass (by hyprnux):\n  │ Plugin hyprglass\n  └─ enabled: \x1b[32mtrue\n\x1b[0m\n" +
+		"\x1b[0m→\x1b[0m Repository dynamic-cursors (by VirtCode):\n  │ Plugin dynamic-cursors\n  └─ enabled: \x1b[31mfalse\n\x1b[0m\n"
+	have := parseHyprpmList(list)
+	if on, ok := have["hyprglass"]; !ok || !on {
+		t.Fatalf("hyprglass should be enabled: %v", have)
+	}
+	if on, ok := have["dynamic-cursors"]; !ok || on {
+		t.Fatalf("dynamic-cursors should be installed but off: %v", have)
+	}
+	if _, ok := have["nope"]; ok {
+		t.Fatalf("unknown plugin reported: %v", have)
+	}
+}

@@ -30,6 +30,7 @@
 .scripts/screenshot.sh
 .scripts/record.sh
 .scripts/hl-run
+.scripts/glass
 .scripts/menu-run
 .scripts/script-menu.sh
 .scripts/sql-align-format
@@ -46,9 +47,13 @@
 .claude/CLAUDE.md
 .claude/icons
 
+# agent-browser (config file only, the folder also holds saved logins)
+.agent-browser/config.json
+
 # config
 .config/alacritty
 .config/gtk-3.0
+.config/archangel
 .config/gtmux
 .config/hypr
 .config/themes
@@ -85,6 +90,7 @@ system/etc/runit/sv/sshd
 system/etc/runit/sv/tailscale
 system/etc/runit/sv/earlyoom
 system/etc/runit/sv/resguard
+system/etc/runit/sv/scx
 system/etc/cron.hourly/job-snapper
 system/etc/cron.weekly/job-go-cache
 system/etc/cron.weekly/job-logrotate

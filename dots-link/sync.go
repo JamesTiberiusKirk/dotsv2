@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type syncOpts struct {
@@ -110,6 +111,8 @@ func runSync(env *Env, opts syncOpts) error {
 	renderSystemPlan(append(append([]sysAction{}, sysActs...), svcActs...))
 	warnMissingServices(svcMissing)
 	renderPkgPlan(work)
+	plugs := missingPlugins(dir)
+	renderPlugPlan(plugs)
 
 	// dots-link is changing upstream: this binary must not apply a plan its own
 	// new code would compute differently. Merge + rebuild, then stop.
@@ -119,7 +122,7 @@ func runSync(env *Env, opts syncOpts) error {
 		info("nothing in $HOME is touched; re-run `dots-link sync` with the new binary to apply the plan above")
 	}
 
-	if len(acts) == 0 && len(sysActs) == 0 && len(svcActs) == 0 && work.empty() && st != mergeFastForward && st != mergeClean {
+	if len(acts) == 0 && len(sysActs) == 0 && len(svcActs) == 0 && work.empty() && len(plugs) == 0 && st != mergeFastForward && st != mergeClean {
 		info("nothing to do")
 		return nil
 	}
@@ -235,6 +238,11 @@ func applySync(env *Env, dir string, st mergeStatus, acts []action, work pkgWork
 		return err
 	}
 
+	// Plugins after packages (hyprpm ships with one), re-read after the merge.
+	if err := installPlugins(missingPlugins(dir), yes); err != nil {
+		return err
+	}
+
 	// Services last: a package installed just above ships its sv dir.
 	svcActs, svcMissing, err := computeServiceActions(env)
 	if err != nil {
@@ -245,8 +253,41 @@ func applySync(env *Env, dir string, st mergeStatus, acts []action, work pkgWork
 		return err
 	}
 
+	buildArchangel(env, dir)
+
 	fmt.Println(styOK.Render("✓ sync complete"))
 	return nil
+}
+
+// buildArchangel keeps ~/go/bin/archangel in step with the repo on a host that
+// links its config. Shared hypr and quickshell files call that binary for idle
+// screen-off, the lid, brightness keys and hotplug, and with it missing or
+// stale they fail without a word. `go install` is a no-op when nothing
+// changed. A failed build is a warning: the rest of the sync already landed.
+func buildArchangel(env *Env, dir string) {
+	if !exists(filepath.Join(dir, "archangel", "go.mod")) {
+		return
+	}
+	if _, err := os.Lstat(filepath.Join(env.Home, ".config", "archangel")); err != nil {
+		return // this host does not use it
+	}
+	bin := filepath.Join(env.Home, "go", "bin", "archangel")
+	stamp := func() time.Time {
+		if st, err := os.Stat(bin); err == nil {
+			return st.ModTime()
+		}
+		return time.Time{}
+	}
+	before := stamp()
+	cmd := exec.Command("make", "install-archangel")
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		warnLine("!! archangel did not build (%v): run `make install-archangel` in %s\n%s", err, dir, out)
+		return
+	}
+	if !stamp().Equal(before) {
+		fmt.Println("  " + label(styAdd, "built", "archangel", "log out and in (or restart `archangel watch`) to run the new one"))
+	}
 }
 
 func makeLink(env *Env, entry string) error {

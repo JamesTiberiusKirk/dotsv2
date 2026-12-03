@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -74,17 +75,21 @@ func readLists(dir string, files []string) []string {
 	return out
 }
 
-// filterInstalled drops packages the local pacman db already has.
+// filterInstalled drops packages the local pacman db already satisfies.
+// `pacman -T` rather than a name match against -Qq: it honours provides, so a
+// host list can swap in a variant (deathstar: wezterm-git) while common.txt
+// keeps naming the plain package, and neither is offered again.
 // No pacman (mac) -> nothing to converge.
 func filterInstalled(pkgs []string) []string {
-	out, err := exec.Command("pacman", "-Qq").Output()
-	if err != nil {
+	if _, err := exec.LookPath("pacman"); err != nil || len(pkgs) == 0 {
 		return nil
 	}
-	installed := parsePkgs(string(out))
+	// exits 127 when anything is missing; the missing names are on stdout either way
+	out, _ := exec.Command("pacman", append([]string{"-T"}, pkgs...)...).Output()
+	missing := parsePkgs(string(out))
 	kept := pkgs[:0:0]
 	for _, p := range pkgs {
-		if !installed[p] {
+		if missing[p] {
 			kept = append(kept, p)
 		}
 	}
@@ -183,5 +188,126 @@ func runBuilds(w pkgWork) error {
 			warnLine("!! makepkg %s failed: %v", b, err)
 		}
 	}
+	return nil
+}
+
+// Hyprland plugins every Linux host runs, one "name url" per line. hyprpm
+// builds them against the running Hyprland, so pacman cannot carry them.
+const plugList = ".config/installed_packages/hyprpm.txt"
+
+type plugin struct {
+	name, url string
+	add       bool // repo not installed yet; false = installed but switched off
+}
+
+// parsePlugins reads "name url" lines. Comments and malformed lines are dropped.
+func parsePlugins(content string) []plugin {
+	var out []plugin
+	for _, l := range strings.Split(content, "\n") {
+		if f := strings.Fields(l); len(f) == 2 && !strings.HasPrefix(f[0], "#") {
+			out = append(out, plugin{name: f[0], url: f[1]})
+		}
+	}
+	return out
+}
+
+var ansiColour = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+// parseHyprpmList maps plugin name -> enabled from `hyprpm list`, which prints
+// a "Plugin <name>" line followed by an "enabled: true|false" line, in colour.
+func parseHyprpmList(out string) map[string]bool {
+	state := map[string]bool{}
+	name := ""
+	for _, l := range strings.Split(ansiColour.ReplaceAllString(out, ""), "\n") {
+		f := strings.Fields(l)
+		if len(f) < 2 {
+			continue
+		}
+		switch key, val := f[len(f)-2], f[len(f)-1]; {
+		case key == "Plugin":
+			name = val
+			state[name] = false
+		case key == "enabled:" && name != "":
+			state[name] = val == "true"
+		}
+	}
+	return state
+}
+
+// missingPlugins returns the listed plugins hyprpm does not have enabled, read
+// from the working tree like the package lists. No hyprpm (mac) -> nothing.
+func missingPlugins(dir string) []plugin {
+	if _, err := exec.LookPath("hyprpm"); err != nil {
+		return nil
+	}
+	c, err := os.ReadFile(filepath.Join(dir, plugList))
+	if err != nil {
+		return nil
+	}
+	out, _ := exec.Command("hyprpm", "list").Output()
+	have := parseHyprpmList(string(out))
+	var miss []plugin
+	for _, p := range parsePlugins(string(c)) {
+		on, installed := have[p.name]
+		if on {
+			continue
+		}
+		p.add = !installed
+		miss = append(miss, p)
+	}
+	return miss
+}
+
+func renderPlugPlan(plugs []plugin) {
+	if len(plugs) == 0 {
+		return
+	}
+	section("hyprland plugins listed but not enabled:")
+	for _, p := range plugs {
+		tag := "enable"
+		if p.add {
+			tag = "add"
+		}
+		fmt.Println("  " + label(styAdd, tag, p.name, p.url))
+	}
+}
+
+// installPlugins adds and enables the missing plugins. hyprpm builds against
+// the running Hyprland and asks for sudo itself, so it needs a live session:
+// without one (ssh, the install chroot) the plugins wait for the next sync.
+// One failing plugin does not stop the rest.
+func installPlugins(plugs []plugin, yes bool) error {
+	if len(plugs) == 0 {
+		return nil
+	}
+	if os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") == "" {
+		warnLine("!! hyprland plugins skipped: no Hyprland session here, re-run sync from inside one")
+		return nil
+	}
+	if !yes {
+		ok, err := confirm(fmt.Sprintf("install %d hyprland plugin(s)?", len(plugs)))
+		if err != nil {
+			return err
+		}
+		if !ok {
+			info("plugins skipped")
+			return nil
+		}
+	}
+	for _, p := range plugs {
+		steps := [][]string{{"enable", p.name}}
+		if p.add {
+			steps = [][]string{{"add", p.url}, {"enable", p.name}}
+		}
+		for _, s := range steps {
+			cmd := exec.Command("hyprpm", s...)
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+			if err := cmd.Run(); err != nil {
+				warnLine("!! hyprpm %s failed: %v", strings.Join(s, " "), err)
+				break
+			}
+		}
+	}
+	info("plugins load on next login, or now with ~/.config/hypr/scripts/load-plugins.sh")
 	return nil
 }

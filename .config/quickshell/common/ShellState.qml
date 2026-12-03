@@ -108,7 +108,9 @@ Singleton {
         const m = {
             docker: true, vms: true, system: true, jobs: Jobs.count > 0, network: true,
             tailscale: Sys.tsPresent, power: UPower.displayDevice?.isLaptopBattery ?? false,
-            display: Sys.backlight >= 0, kbd: Sys.duoKbd, audio: true, bluetooth: Bt.present,
+            // always: the display page also holds night light, idle and monitor scale,
+            // which a desktop with no backlight (deathstar) needs just the same
+            display: true, kbd: Sys.duoKbd, audio: true, bluetooth: Bt.present,
             tray: SystemTray.items.values.length > 0, calendar: true
         };
         for (const a of Clanker.agents) m["clanker:" + a.id] = true;

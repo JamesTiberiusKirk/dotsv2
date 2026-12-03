@@ -1,0 +1,29 @@
+# Zenbook Duo. Quote positions, modes, scales: they are text, not numbers.
+mon:
+  # layout used when a monitor has no saved one, keyed by connector
+  defaults:
+    eDP-1:
+      mode: "2880x1800@120"  # resolution@refresh, or "preferred"
+      position: "0x0"        # logical px, or "auto"
+      scale: "1.5"           # logical px: 1800 / 1.5 = 1200
+    eDP-2:
+      mode: "2880x1800@120"
+      position: "0x1200"
+      scale: "1.5"
+  panels: [eDP-1, eDP-2]     # internal panels: top, bottom
+  autorotate: true           # follow the accelerometer
+  rules:
+    - off: eDP-2             # bottom panel is off ...
+      while_usb: "0b05:1bf2" # ... while the Duo keyboard is docked
+  # turning the machine turns the stack; positions are logical px at scale 1.5
+  rotation:
+    normal:    {transform: "0"}
+    bottom-up: {transform: "2", top: "0x1200", bottom: "0x0"}
+    left-up:   {transform: "1", top: "1200x0", bottom: "0x0"}
+    right-up:  {transform: "3", top: "0x0", bottom: "1200x0"}
+input:
+  duo_kbd:
+    enabled: true
+    vendor: "0b05"      # USB vendor id
+    product: "1bf2"     # docked, over the pogo pins
+    product_bt: "1bf3"  # lifted off, on bluetooth
