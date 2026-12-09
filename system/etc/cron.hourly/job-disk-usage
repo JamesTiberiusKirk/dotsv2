@@ -1,0 +1,74 @@
+#!/bin/sh
+# desc: Measure what is using the disk, twice a day
+# The guard sits before the wrapper so the status file only changes on real runs.
+out=${DISK_USAGE_OUT:-/var/lib/jobs/disk-usage.tsv}
+if [ "$1" != scan ]; then
+	[ -n "$(find "$out" -mmin -660 2>/dev/null)" ] && exit 0
+	exec /usr/local/bin/job disk-usage nice -n 19 ionice -c3 "$0" scan
+fi
+
+home=/home/darthvader
+tmp=$out.tmp.$$
+rows=$tmp.rows
+trap 'rm -f "$tmp" "$tmp.rows" "$tmp.home"' EXIT
+rootdev=$(stat -c %d /)
+sys=$(du -x -k -s / 2>/dev/null | cut -f1)
+sys=${sys:-0}
+used=$(df -k --output=used / | tail -n 1 | tr -d ' ')
+: >"$rows"
+acc=0 # everything measured outside `system`, for the snapshot estimate
+
+row() { [ "${1:-0}" -ge 1024 ] && printf 'row\t%s\t%s\n' "$1" "$2" >>"$rows"; }
+# a bucket on the same device as / is inside `du -s /`: take it off `system`
+# (separate btrfs subvolumes are already left out by -x)
+bucket() { # bucket <kb> <name> <path>
+	kb=${1:-0}
+	row "$kb" "$2"
+	acc=$((acc + kb))
+	[ "$(stat -c %d "$3" 2>/dev/null)" = "$rootdev" ] && sys=$((sys - kb))
+	return 0
+}
+
+homekb=0
+du -x -k -d1 "$home" 2>/dev/null >"$tmp.home"
+while IFS="$(printf '\t')" read -r kb path; do
+	if [ "$path" = "$home" ]; then homekb=$kb; else row "$kb" "${path##*/}"; fi
+done <"$tmp.home"
+acc=$((acc + homekb))
+[ "$(stat -c %d "$home" 2>/dev/null)" = "$rootdev" ] && sys=$((sys - homekb))
+
+for b in "docker:/var/lib/docker" "virtual machines:/var/lib/libvirt/images"; do
+	p=${b#*:}
+	[ -d "$p" ] || continue
+	bucket "$(du -x -k -s "$p" 2>/dev/null | cut -f1)" "${b%%:*}" "$p"
+done
+
+swapkb=0
+swapf=
+for f in $(swapon --noheadings --show=NAME,TYPE 2>/dev/null | awk '$2=="file"{print $1}'); do
+	swapkb=$((swapkb + $(du -k "$f" 2>/dev/null | cut -f1)))
+	swapf=$f
+done
+# counted, so it stays out of `system` and the snapshot estimate, but not listed
+if [ -n "$swapf" ]; then
+	acc=$((acc + swapkb))
+	[ "$(stat -c %d "$swapf" 2>/dev/null)" = "$rootdev" ] && sys=$((sys - swapkb))
+fi
+
+[ "$sys" -ge 0 ] || sys=0
+row "$sys" system
+acc=$((acc + sys))
+
+# Snapshots share data with live files, so they cannot be sized directly: the
+# remainder is the honest estimate. The disk is zstd compressed and du reports
+# uncompressed sizes, so it can come out negative, and then there is no row.
+if [ -d /.snapshots ]; then
+	rest=$((used - acc))
+	[ "$rest" -gt 1048576 ] && printf 'row\t%s\tsnapshots (estimate)\n' "$rest" >>"$rows"
+fi
+
+{
+	printf 'measured\t%s\nused\t%s\n' "$(date +%s)" "$used"
+	cat "$rows"
+} >"$tmp"
+chmod 644 "$tmp" && mv "$tmp" "$out"

@@ -83,7 +83,9 @@
 system/etc/runit/sv/keyd
 system/etc/runit/sv/sshd
 system/etc/runit/sv/tailscale
+system/etc/cron.hourly/job-disk-usage
 system/etc/cron.hourly/job-snapper
+system/etc/cron.weekly/job-docker-cache
 system/etc/cron.weekly/job-go-cache
 system/etc/cron.weekly/job-logrotate
 system/etc/cron.weekly/job-pacman-cache
