@@ -17,42 +17,294 @@ Singleton {
     property string diskFree: ""
     property real diskUsed: 0       // 0..1 of /, same
 
+    property var cores: []          // per core load 0..1, same delta method as cpu
+    property real memTotalKb: 0
+    property real memUsedKb: 0      // MemTotal - MemAvailable, what memText shows
+    property real memCacheKb: 0     // MemAvailable - MemFree
+    property real memFreeKb: 0
+    property real swapUsed: 0       // 0..1, 0 without swap
+
+    // Demand counters: whoever shows the data adds 1 and takes it back on hide
+    // and on destruction (see ControlCenter.wantsStats), so two screens cannot
+    // undo each other and nothing polls for a closed page.
+    property int cpuDetail: 0       // cpu/mem tick 1s instead of 3s; load and topCpu every 3s
+    property int memDetail: 0       // topMem
+    property int diskDetail: 0      // diskRead / diskWrite
+    property int sensorsWanted: 0   // temps / fans
+    property int storageWanted: 0   // filesystems / subvols / btrfs
+
+    property string loadText: ""    // "7.7  6.1  4.9"
+    property var topCpu: []         // [{ name, pct }], 100 = one core
+    property var topMem: []         // [{ name, kb }]
+    property var temps: []          // [{ kind: cpu|ssd|wifi|other, name, c, max }]
+    property var fans: []           // [{ name, rpm }]
+    property var filesystems: []    // [{ source, fs, size, used, avail, pct, mount, mounts }]
+    property var subvols: []
+    property var btrfsRows: []      // [{ name, size, used, pct }]
+    property string btrfsFree: ""
+    property real diskRead: 0       // bytes per second, all physical disks
+    property real diskWrite: 0
+    // written by the disk-usage cron job; see parseUsage
+    property var diskUsage: []      // [{ name, kb }], biggest first
+    property real diskUsageAt: 0    // epoch seconds, 0 = never measured
+    property real diskUsageUsed: 0  // kb used on /
+    // what PowerPopout and the LCARS power page show
+    readonly property var topProcs: topCpu.filter(p => p.pct > 0.5).slice(0, 2)
+
+    // Pure text -> data parsers, no reference to root, so a node script can
+    // run them against captured output (the markers are what it cuts on).
+    // parse:begin
+    function sizeText(kb) {
+        const u = ["K", "M", "G", "T"];
+        let v = Number(kb) || 0, i = 0;
+        while (v >= 1024 && i < 3) { v /= 1024; i++; }
+        const t = v.toFixed(1);
+        return (v >= 10 || t === "10.0" ? String(Math.round(v)) : t) + u[i];
+    }
+    // prev: { idle, total, cores: [{ idle, total }] } from the last call, or null
+    function parseStat(text, prev) {
+        const all = [], cores = [];
+        let cpu = -1;
+        for (const l of text.split("\n")) {
+            const m = l.match(/^cpu(\d*)\s+(.*)$/);
+            if (!m) continue;
+            const f = m[2].trim().split(/\s+/).map(Number);
+            const s = { idle: f[3] + f[4], total: f.reduce((a, b) => a + b, 0) };
+            if (m[1] === "") all.push(s); else cores.push(s);
+        }
+        const load = (c, p) => {
+            const dt = c.total - p.total;
+            return dt > 0 ? Math.max(0, Math.min(1, 1 - (c.idle - p.idle) / dt)) : 0;
+        };
+        if (prev && all.length) {
+            const dt = all[0].total - prev.total;
+            if (dt > 0) cpu = 1 - (all[0].idle - prev.idle) / dt;
+        }
+        return {
+            cpu: cpu,
+            cores: prev && prev.cores && prev.cores.length === cores.length ? cores.map((c, i) => load(c, prev.cores[i])) : null,
+            prev: { idle: all.length ? all[0].idle : 0, total: all.length ? all[0].total : 0, cores: cores }
+        };
+    }
+    function parseMeminfo(text) {
+        const m = {};
+        for (const line of text.split("\n")) {
+            const p = line.split(/[:\s]+/);
+            m[p[0]] = Number(p[1]);
+        }
+        return {
+            total: m.MemTotal || 0, used: (m.MemTotal - m.MemAvailable) || 0,
+            cache: Math.max(0, (m.MemAvailable - m.MemFree) || 0), free: m.MemFree || 0,
+            swapTotal: m.SwapTotal || 0, swapFree: m.SwapFree || 0
+        };
+    }
+    function parseLoad(text) {
+        const f = text.trim().split(/\s+/).slice(0, 3);
+        return f.length === 3 && f.every(x => x !== "" && isFinite(x)) ? f.map(x => Number(x).toFixed(1)).join("  ") : "";
+    }
+    // "<number> <name>" lines from the awk pipelines, heaviest first
+    function parseRanked(text, key) {
+        const out = [];
+        for (const l of text.split("\n")) {
+            const f = l.trim().split(/\s+/);
+            if (f.length < 2 || !isFinite(f[0])) continue;
+            const o = { name: f[1] };
+            o[key] = Number(f[0]);
+            out.push(o);
+        }
+        return out.sort((a, b) => b[key] - a[key]).slice(0, 5);
+    }
+    function parseSensors(text) {
+        let j;
+        try { j = JSON.parse(text); } catch (e) { return { temps: [], fans: [] }; }
+        const t = [], f = [];
+        for (const chip in j) {
+            const base = chip.split("-")[0];
+            if (/^(ucsi|BAT)/.test(base)) continue;
+            for (const lab in j[chip]) {
+                const o = j[chip][lab];
+                if (typeof o !== "object") continue;
+                let temp = null, max = 100, rpm = null;
+                for (const k in o) {
+                    if (/^temp\d+_input$/.test(k)) temp = o[k];
+                    else if (/^temp\d+_max$/.test(k) && o[k] > 0 && o[k] < 200) max = o[k];
+                    else if (/^fan\d+_input$/.test(k)) rpm = o[k];
+                }
+                if (rpm !== null) { f.push({ name: lab.replace(/_/g, " ").toLowerCase(), rpm: Math.round(rpm) }); continue; }
+                if (temp === null) continue;
+                if (base === "coretemp" && lab !== "Package id 0") continue;
+                if (base === "nvme" && lab !== "Composite") continue;
+                const wifi = base.indexOf("iwlwifi") === 0;
+                const kind = base === "coretemp" || ((base === "k10temp" || base === "zenpower") && (lab === "Tctl" || lab === "Tdie")) ? "cpu"
+                    : base === "nvme" ? "ssd" : wifi ? "wifi" : "other";
+                const name = base === "coretemp" ? "cpu package" : base === "nvme" ? "ssd" : wifi ? "wifi"
+                    : (base + " " + lab).toLowerCase().replace(/_/g, " ");
+                t.push({ kind: kind, name: name, c: temp, max: max });
+            }
+        }
+        return { temps: t, fans: f };
+    }
+    // text of the df / findmnt / btrfs command, three parts split by "---" lines
+    function parseStore(text) {
+        const [a, b, c] = text.split(/^---$/m);
+        const fs = {}, order = [];
+        for (const l of (a || "").split("\n")) {
+            const f = l.trim().split(/\s+/);
+            if (f.length < 7) continue;
+            if (!fs[f[0]]) { fs[f[0]] = { source: f[0], fs: f[1], size: f[2], used: f[3], avail: f[4], pct: parseInt(f[5]) || 0, mount: f[6], mounts: [] }; order.push(f[0]); }
+            fs[f[0]].mounts.push(f[6]);
+        }
+        const sv = [], rows = [];
+        let free = "";
+        for (const l of (b || "").split("\n")) {
+            const m = l.trim().match(/^(\S+)\s+\S*\[\/?(.*)\]$/);
+            if (m) sv.push({ mount: m[1], sub: m[2] });
+        }
+        for (const l of (c || "").split("\n")) {
+            const m = l.match(/^(Data|Metadata|System),\w+: Size:(\S+), Used:(\S+) \(([\d.]+)%\)/);
+            if (m) rows.push({ name: m[1].toLowerCase(), size: m[2].replace(/i?B$/, ""), used: m[3].replace(/i?B$/, ""), pct: Math.round(Number(m[4])) });
+            const fr = l.match(/^\s*Free \(estimated\):\s+(\S+)/);
+            if (fr) free = fr[1].replace(/i?B$/, "");
+        }
+        return {
+            filesystems: order.map(k => Object.assign({}, fs[k], { mounts: fs[k].mounts.join("  ") })),
+            subvols: sv, btrfsRows: rows, btrfsFree: free
+        };
+    }
+    // prev: { r, w, t } sectors and time of the last call, or null. 512 byte sectors.
+    function parseDiskstats(text, prev, nowMs) {
+        let r = 0, w = 0;
+        for (const l of text.split("\n")) {
+            const f = l.trim().split(/\s+/);
+            if (f.length < 10 || !/^(nvme\d+n\d+|sd[a-z]+|vd[a-z]+|mmcblk\d+)$/.test(f[2])) continue;
+            r += Number(f[5]); w += Number(f[9]);
+        }
+        const dt = prev ? (nowMs - prev.t) / 1000 : 0;
+        return {
+            read: dt > 0 ? Math.max(0, (r - prev.r) * 512 / dt) : 0,
+            write: dt > 0 ? Math.max(0, (w - prev.w) * 512 / dt) : 0,
+            prev: { r: r, w: w, t: nowMs }
+        };
+    }
+    // text of the disk-usage job's result: measured, used and row lines, tab separated
+    function parseUsage(text) {
+        const r = { at: 0, used: 0, rows: [] };
+        for (const l of String(text || "").split("\n")) {
+            const f = l.split("\t");
+            if (f[0] === "measured") r.at = Number(f[1]) || 0;
+            else if (f[0] === "used") r.used = Number(f[1]) || 0;
+            else if (f[0] === "row" && f.length >= 3 && Number(f[1]) > 0)
+                r.rows.push({ name: f.slice(2).join("\t"), kb: Number(f[1]) });
+        }
+        r.rows.sort((a, b) => b.kb - a.kb);
+        return r;
+    }
+    // parse:end
+
     // cpu: /proc/stat delta over the poll interval
     property var prevStat: null
     FileView {
         id: statFile
         path: "/proc/stat"
         onLoaded: {
-            const f = text().split("\n")[0].trim().split(/\s+/).slice(1).map(Number);
-            const idle = f[3] + f[4];
-            const total = f.reduce((a, b) => a + b, 0);
-            if (root.prevStat) {
-                const dt = total - root.prevStat.total;
-                if (dt > 0)
-                    root.cpu = 1 - (idle - root.prevStat.idle) / dt;
-            }
-            root.prevStat = { idle: idle, total: total };
+            const r = root.parseStat(text(), root.prevStat);
+            if (r.cpu >= 0) root.cpu = r.cpu;
+            if (r.cores) root.cores = r.cores;
+            root.prevStat = r.prev;
         }
     }
     FileView {
         id: memFile
         path: "/proc/meminfo"
         onLoaded: {
-            const m = {};
-            for (const line of text().split("\n")) {
-                const p = line.split(/[:\s]+/);
-                m[p[0]] = Number(p[1]);
-            }
+            const m = root.parseMeminfo(text());
             const gb = kb => (kb / 1048576).toFixed(kb / 1048576 >= 10 ? 0 : 1) + "G";
-            root.memText = gb(m.MemTotal - m.MemAvailable) + "/" + gb(m.MemTotal);
-            root.memUsed = m.MemTotal > 0 ? (m.MemTotal - m.MemAvailable) / m.MemTotal : 0;
-            root.swapText = m.SwapTotal > 0
-                ? gb(m.SwapTotal - m.SwapFree) + "/" + gb(m.SwapTotal) : "";
+            root.memText = gb(m.used) + "/" + gb(m.total);
+            root.memUsed = m.total > 0 ? m.used / m.total : 0;
+            root.swapText = m.swapTotal > 0
+                ? gb(m.swapTotal - m.swapFree) + "/" + gb(m.swapTotal) : "";
+            root.memTotalKb = m.total;
+            root.memUsedKb = m.used;
+            root.memCacheKb = m.cache;
+            root.memFreeKb = m.free;
+            root.swapUsed = m.swapTotal > 0 ? (m.swapTotal - m.swapFree) / m.swapTotal : 0;
         }
     }
     Timer {
-        interval: 3000; running: true; repeat: true; triggeredOnStart: true
+        interval: root.cpuDetail > 0 ? 1000 : 3000; running: true; repeat: true; triggeredOnStart: true
         onTriggered: { statFile.reload(); memFile.reload(); }
+    }
+    FileView {
+        id: loadFile
+        path: "/proc/loadavg"
+        onLoaded: root.loadText = root.parseLoad(text())
+    }
+
+    // ---- sensors, storage and disk activity: only while a page asks ----
+    Process {
+        id: sensProc
+        command: ["sh", "-c", "sensors -j 2>/dev/null"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const r = root.parseSensors(text);
+                root.temps = r.temps;
+                root.fans = r.fans;
+            }
+        }
+    }
+    Timer {
+        interval: 4000; repeat: true; triggeredOnStart: true; running: root.sensorsWanted > 0
+        onTriggered: sensProc.running = true
+    }
+    Process {
+        id: storeProc
+        // btrfs usage runs rootless with a warning (chunk detail needs root, Overall + profile lines do not)
+        command: ["sh", "-c",
+            "df -h --output=source,fstype,size,used,avail,pcent,target -x tmpfs -x devtmpfs -x efivarfs -x squashfs 2>/dev/null | tail -n +2;" +
+            "echo ---; findmnt -rno TARGET,SOURCE -t btrfs 2>/dev/null; echo ---; btrfs filesystem usage / 2>/dev/null"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const r = root.parseStore(text);
+                root.filesystems = r.filesystems;
+                root.subvols = r.subvols;
+                root.btrfsRows = r.btrfsRows;
+                root.btrfsFree = r.btrfsFree;
+            }
+        }
+    }
+    // the file does not exist until the job has run once: stay empty then
+    FileView {
+        id: usageFile
+        path: "/var/lib/jobs/disk-usage.tsv"
+        printErrors: false
+        onLoaded: {
+            const r = root.parseUsage(text());
+            root.diskUsage = r.rows;
+            root.diskUsageAt = r.at;
+            root.diskUsageUsed = r.used;
+        }
+    }
+    Timer {
+        interval: 30000; repeat: true; triggeredOnStart: true; running: root.storageWanted > 0
+        onTriggered: { storeProc.running = true; usageFile.reload(); }
+    }
+    property var prevDisk: null
+    FileView {
+        id: diskstatsFile
+        path: "/proc/diskstats"
+        onLoaded: {
+            const r = root.parseDiskstats(text(), root.prevDisk, Date.now());
+            root.diskRead = r.read;
+            root.diskWrite = r.write;
+            root.prevDisk = r.prev;
+        }
+    }
+    // a stale sample would average the gap, and the first sample after a
+    // pause has to read 0 like the very first one
+    onDiskDetailChanged: if (diskDetail <= 0) { prevDisk = null; diskRead = 0; diskWrite = 0; }
+    Timer {
+        interval: 2000; repeat: true; triggeredOnStart: true; running: root.diskDetail > 0
+        onTriggered: diskstatsFile.reload()
     }
 
     // Primary-panel brightness as 0..1 (-1 = no backlight at all). Derived from
@@ -651,37 +903,49 @@ Singleton {
     // watching the file.
     Timer { id: chargeLimitSettle; interval: 400; onTriggered: chargeLimitFile.reload() }
 
-    // Top CPU consumers, [{ name, pct }]. CPU time, not watts — nothing on Linux
+    // Top CPU consumers, topCpu above. CPU time, not watts: nothing on Linux
     // attributes power per process without a powertop calibration run, and even
     // that is an estimate. Useful as "what is keeping the CPU awake".
-    property var topProcs: []
+    // Grouped by program (first word of the command line, path and login dash
+    // and trailing colon stripped), so a browser is one row, not forty.
     Process {
         id: procProbe
         // Two samples, not one: %CPU in a single top pass (and ps pcpu) is an
         // average over the process lifetime, which reports a long-idle process
         // as busy forever. Only the second block measures the 0.5s interval, so
         // awk keeps resetting and prints whatever the last header left behind.
-        // -w200 stops top truncating COMMAND to the terminal width.
+        // -w512 stops top truncating COMMAND to the terminal width. top itself is
+        // skipped: its own sampling would otherwise sit in its own list.
         command: ["sh", "-c",
-            "top -bn2 -d 0.5 -w200 -o %CPU 2>/dev/null | " +
-            "awk '/^ *PID/{n=0;delete a;next} " +
-            "$1~/^[0-9]+$/&&n<2&&$9+0>0.5{a[n++]=$12\" \"$9} " +
-            "END{for(i=0;i<n;i++)print a[i]}'"]
+            "top -bn2 -d 0.5 -w512 -c -o %CPU 2>/dev/null | " +
+            "awk '/^ *PID/{delete s;next} $1~/^[0-9]+$/&&$9+0>0{c=$12; " +
+            "if(c~/^\\[/){sub(/^\\[/,\"\",c);sub(/[\\/:\\]].*/,\"\",c)}else{sub(/^-/,\"\",c);sub(/:$/,\"\",c);sub(/.*\\//,\"\",c)} " +
+            "if(c==\"\"||c==\"top\")next; s[c]+=$9} END{for(k in s)print s[k], k}' | sort -rn | head -5"]
         stdout: StdioCollector {
-            onStreamFinished: {
-                const out = [];
-                for (const line of text.split("\n")) {
-                    const f = line.trim().split(/\s+/);
-                    if (f.length < 2) continue;
-                    out.push({ name: f[0], pct: Number(f[1]) });
-                }
-                root.topProcs = out;
-            }
+            onStreamFinished: root.topCpu = root.parseRanked(text, "pct")
+        }
+    }
+    Process {
+        id: memProbe
+        command: ["sh", "-c",
+            "ps -eo rss=,args= | awk '$1>0{c=$2; " +
+            "if(c~/^\\[/){sub(/^\\[/,\"\",c);sub(/[\\/:\\]].*/,\"\",c)}else{sub(/^-/,\"\",c);sub(/:$/,\"\",c);sub(/.*\\//,\"\",c)} " +
+            "if(c==\"\")next; s[c]+=$1} END{for(k in s)print s[k], k}' | sort -rn | head -5"]
+        stdout: StdioCollector {
+            onStreamFinished: root.topMem = root.parseRanked(text, "kb")
         }
     }
     Timer {
-        interval: 3000; running: root.powerPanelOpen; repeat: true; triggeredOnStart: true
-        onTriggered: { procProbe.running = true; chargeLimitFile.reload(); }
+        interval: 3000; running: root.powerPanelOpen || root.cpuDetail > 0; repeat: true; triggeredOnStart: true
+        onTriggered: {
+            procProbe.running = true;
+            if (root.powerPanelOpen) chargeLimitFile.reload();
+            if (root.cpuDetail > 0) loadFile.reload();
+        }
+    }
+    Timer {
+        interval: 3000; running: root.memDetail > 0; repeat: true; triggeredOnStart: true
+        onTriggered: memProbe.running = true
     }
 
     // ---- night light (hyprsunset) ----

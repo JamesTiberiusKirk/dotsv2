@@ -47,7 +47,7 @@ Popout {
         }
     }
 
-    // thin meter bar: accent, warn when it gets full
+    // thin meter bar: accent, warn when it gets full, urgent when critical
     component Track: Rectangle {
         property real frac: 0   // 0..1
         height: 6; radius: 3
@@ -55,7 +55,7 @@ Popout {
         Rectangle {
             width: parent.width * Math.max(0, Math.min(1, parent.frac))
             height: parent.height; radius: 3
-            color: parent.frac > 0.75 ? Theme.warn : Theme.accent
+            color: parent.frac > 0.9 ? Theme.urgent : parent.frac > 0.75 ? Theme.warn : Theme.accent
         }
     }
 
@@ -89,6 +89,8 @@ Popout {
         // half tiles: an optional third line, and their height (tiles sharing a row match)
         property string sub2: ""
         property bool sub2Loading: false
+        // 0..1 draws a meter under the text; -1 = none
+        property real frac: -1
         property int halfTall: 56
         default property alias body: bodyItem.data
         // the last half tile of an odd count takes the full row, no hole
@@ -130,7 +132,7 @@ Popout {
         }
         HoverHandler { id: hover }
 
-        // ---- half tile: knob + two lines ----
+        // ---- half tile: knob + up to three lines, or two and a meter ----
         Rectangle {
             id: knob
             visible: !t.wide
@@ -180,6 +182,12 @@ Popout {
             }
             // its first numbers take a poll to arrive (docker stats is ~2s)
             Spinner { visible: t.sub2Loading; size: 10 }
+            // gap and meter in one item, so a hidden meter leaves no gap and the Column stays centred
+            Item {
+                visible: t.frac >= 0
+                width: parent.width; height: 10
+                Track { y: 4; width: parent.width; frac: t.frac }
+            }
         }
 
         // ---- wide tile: title row over a slider ----
@@ -254,7 +262,7 @@ Popout {
     }
 
     // half tiles shown, in order; Tile.lone reads the last one
-    readonly property var halfShown: ["docker", "vms", "jobs", "network", "tailscale", "power", "kbd", "bluetooth", "tray", "calendar"]
+    readonly property var halfShown: ["docker", "vms", "cpu", "memory", "disk", "jobs", "network", "tailscale", "power", "kbd", "bluetooth", "tray", "calendar"]
         .filter(n => cc.show(n))
 
     Flow {
@@ -288,6 +296,27 @@ Popout {
             halfTall: 64
             on: Sys.vm !== "0"
             page: "services"; tab: "vms"
+        }
+        Tile {
+            name: "cpu"
+            icon: "cpu-64-bit"
+            sub: Math.round(Sys.cpu * 100) + "%"
+            frac: Sys.cpu
+            iconColor: Sys.cpu >= 0.9 ? Theme.urgent : Theme.text
+        }
+        Tile {
+            name: "memory"
+            icon: "memory"
+            sub: Sys.memText
+            frac: Sys.memUsed
+            iconColor: Sys.memUsed >= 0.9 ? Theme.urgent : Theme.text
+        }
+        Tile {
+            name: "disk"
+            icon: "harddisk"
+            sub: Sys.diskFree + " free"
+            frac: Sys.diskUsed
+            iconColor: Sys.diskUsed >= 0.9 ? Theme.urgent : Theme.text
         }
         Tile {
             name: "jobs"
@@ -347,45 +376,6 @@ Popout {
         }
 
         // wide tiles go last, see above
-        Tile {
-            name: "system"
-            wide: true; custom: true; tall: 72
-            icon: "cpu-64-bit"
-            Row {
-                width: parent.width
-                spacing: 10
-                Repeater {
-                    model: [
-                        { label: "cpu", frac: Sys.cpu, text: Math.round(Sys.cpu * 100) + "%" },
-                        { label: "mem", frac: Sys.memUsed, text: Sys.memText },
-                        { label: "disk", frac: Sys.diskUsed, text: Sys.diskFree + " free" }
-                    ]
-                    Column {
-                        required property var modelData
-                        width: (parent.width - 20) / 3
-                        spacing: 4
-                        Item {
-                            width: parent.width; height: 14
-                            Text {
-                                text: modelData.label
-                                font.family: Theme.font; font.pixelSize: 10
-                                color: Theme.dim
-                            }
-                            Text {
-                                anchors.right: parent.right
-                                width: parent.width - 28
-                                horizontalAlignment: Text.AlignRight
-                                text: modelData.text
-                                elide: Text.ElideLeft
-                                font.family: Theme.font; font.pixelSize: 10
-                                color: Theme.bright
-                            }
-                        }
-                        Track { width: parent.width; frac: modelData.frac }
-                    }
-                }
-            }
-        }
         // one wide tile per agent, a bar per limit (balance-only agents get
         // one bar from the headline); clicking opens the clanker page on it
         // Before the first agent list there is no telling which agent tiles

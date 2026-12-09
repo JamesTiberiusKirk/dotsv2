@@ -162,9 +162,10 @@ Singleton {
         // nothing for a name no popout answers to.
         for (const [p, icon] of [["audio", "volume-high"], ["bluetooth", "bluetooth"],
                                  ["calendar", "calendar"], ["clanker", "robot"],
+                                 ["cpu", "cpu-64-bit"], ["disk", "harddisk"],
                                  ["display", "monitor"], ["jobs", "timer-outline"],
-                                 ["network", "wifi-strength-4"], ["power", "battery"],
-                                 ["system", "cpu-64-bit"], ["tailscale", "server"],
+                                 ["memory", "memory"], ["network", "wifi-strength-4"],
+                                 ["power", "battery"], ["tailscale", "server"],
                                  ["tray", "dots-horizontal"]])
             rows.push({ path: "bar/" + p, icon: icon, run: () => Sys.openPanel(p) });
         rows.push({ path: "bar/control center", icon: "tune-variant", run: () => Sys.openPanel("cc") });
