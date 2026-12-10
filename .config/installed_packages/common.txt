@@ -41,6 +41,7 @@ evtest
 ex-vi-compat
 fblog
 freecad
+freerdp
 fuse2
 fzf
 git
@@ -153,6 +154,7 @@ raw-thumbnailer
 raylib
 rclone
 reflector
+remmina
 ripgrep
 r-quick-share-bin
 rsync

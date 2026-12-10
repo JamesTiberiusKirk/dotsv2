@@ -540,7 +540,7 @@ Item {
     readonly property var secretDirs: ["~/.ssh", "~/.gnupg", "~/.claude", "~/.password-store", "~/.local/share/keyrings", "~/.config/BraveSoftware", "~/.mozilla",
         "~/.aws", "~/.kube", "~/.docker", "~/.config/gh", "~/.config/rclone", "~/.config/stripe", "~/.config/Bitwarden CLI", "~/.railway", "~/.codex", "~/.opencode",
         "~/.cargo", "~/.pki", "~/.config/chromium", "~/.config/google-chrome", "~/.config/microsoft-edge", "~/.config/opera", "~/.config/vivaldi",
-        "~/.config/discord", "~/.config/vesktop", "~/railway-backups", "~/ownCloud", "~/Documents", "//run/user"]
+        "~/.config/discord", "~/.config/vesktop", "~/railway-backups", "~/OpenCloud", "~/Documents", "//run/user"]
     readonly property var secretFiles: ["~/.netrc", "~/.npmrc", "~/.claude.json", "~/.gitconfig", "~/.histfile", "~/.bash_history", "~/.psql_history",
         "~/client_secret_*.json", "~/fraedi-prod.dump", "~/fraedi-transfer.sql", "//proc/**/environ", "//**/.env", "//**/.env.*"]
     // the computer's own rules, the user's Claude config and the shell's code: never writable, not even through a card (mcp.py refuses these too)

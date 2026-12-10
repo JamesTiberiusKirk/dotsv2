@@ -118,7 +118,6 @@ ntp-runit
 openresolv
 openssh
 otf-font-awesome
-owncloud-client
 pandoc-bin
 pasystray-wayland
 pavucontrol
