@@ -160,6 +160,39 @@ Popout {
         hover: b ? b.spent.toFixed(2) + " of " + b.funded.toFixed(2) + " spent" : ""
     }
 
+    // Clanker polls the sessions only while this is open (see Clanker.procDetail)
+    property bool held: false
+    function hold(want) {
+        if (want === held) return;
+        held = want;
+        Clanker.procDetail += want ? 1 : -1;
+    }
+    onOpenChanged: hold(open)
+    Component.onDestruction: hold(false)
+
+    // live sessions of the selected agent, heaviest RAM first (the script sorts)
+    SectionHead {
+        visible: runRep.count > 0
+        text: "running now  ·  " + runRep.count + "  ·  " + Clanker.memText(runRep.totalKb)
+    }
+    Repeater {
+        id: runRep
+        readonly property var rows: Clanker.sessions.filter(s => clankerPanel.a && s.agent === clankerPanel.a.id)
+        readonly property real totalKb: rows.reduce((t, s) => t + s.rssKb, 0)
+        readonly property real peak: rows.reduce((m, s) => Math.max(m, s.rssKb), 0)
+        model: rows
+        TokenRow {
+            required property var modelData
+            function age(s) {
+                return s < 3600 ? Math.floor(s / 60) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : Math.floor(s / 86400) + "d";
+            }
+            label: modelData.dir
+            value: runRep.peak > 0 ? modelData.rssKb / runRep.peak : 0
+            detail: Clanker.memText(modelData.rssKb) + "  ·  " + Math.round(modelData.cpu) + "%"
+            hover: "pid " + modelData.pid + " · " + modelData.procs + " procs · " + age(modelData.ageSec)
+        }
+    }
+
     // tokens by day, last week, today bold at the bottom
     SectionHead {
         visible: dayRep.count > 0

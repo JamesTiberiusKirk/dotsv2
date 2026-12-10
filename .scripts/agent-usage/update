@@ -55,7 +55,7 @@ pids=()
 for collector in "$(dirname "$(realpath "$0")")"/*; do
   [[ -x $collector ]] || continue
   agent="${collector##*/}"
-  [[ $agent == update || $agent == merge ]] && continue
+  [[ $agent == update || $agent == merge || $agent == procs ]] && continue
   wanted "$agent" || continue
   collect "$collector" "$agent" &
   pids+=($!)
@@ -66,7 +66,7 @@ for pid in "${pids[@]}"; do
   wait "$pid" || status=1
 done
 
-# snapshot for the other hosts (owncloud-synced), only when the folder exists
+# snapshot for the other hosts (opencloud-synced), only when the folder exists
 SYNC_DIR="$HOME/Documents/agent-usage"
 if [[ -d $SYNC_DIR ]]; then
   mkdir -p "$SYNC_DIR/$(cat /etc/hostname)"

@@ -1,0 +1,136 @@
+#!/usr/bin/python3
+"""Print the live agent sessions on this machine as one JSON array.
+
+A session is a claude/codex/opencode process with no same-name ancestor.
+RAM and CPU are summed over its whole process tree. CPU is a live figure
+from two samples half a second apart (100 = one core). Heaviest RAM first.
+"""
+
+import json
+import os
+import sys
+import time
+
+AGENTS = {"claude", "codex", "opencode"}
+TICK = os.sysconf("SC_CLK_TCK")
+PAGE_KB = os.sysconf("SC_PAGE_SIZE") // 1024
+
+
+def group(procs):
+    """procs {pid: (ppid, comm)} -> {root_pid: [pids in its tree]}."""
+    kids = {}
+    for pid, (ppid, _) in procs.items():
+        kids.setdefault(ppid, []).append(pid)
+
+    def has_same_ancestor(pid):
+        comm, p, seen = procs[pid][1], procs[pid][0], set()
+        while p in procs and p not in seen:
+            if procs[p][1] == comm:
+                return True
+            seen.add(p)
+            p = procs[p][0]
+        return False
+
+    out = {}
+    for pid, (_, comm) in procs.items():
+        if comm in AGENTS and not has_same_ancestor(pid):
+            tree, todo = [], [pid]
+            while todo:
+                n = todo.pop()
+                tree.append(n)
+                todo.extend(kids.get(n, []))
+            out[pid] = tree
+    return out
+
+
+def read_proc(pid):
+    """(ppid, comm, cpu_ticks, rss_kb, start_ticks) or None if the process is gone."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            s = f.read()
+        with open(f"/proc/{pid}/statm") as f:
+            rss = int(f.read().split()[1]) * PAGE_KB
+    except (OSError, ValueError, IndexError):
+        return None
+    # comm may hold spaces and parens, so split on the last ")"
+    comm = s[s.index("(") + 1:s.rindex(")")]
+    rest = s[s.rindex(")") + 2:].split()
+    try:
+        return int(rest[1]), comm, int(rest[11]) + int(rest[12]), rss, int(rest[19])
+    except (IndexError, ValueError):
+        return None
+
+
+def snapshot():
+    snap = {}
+    for name in os.listdir("/proc"):
+        if name.isdigit():
+            r = read_proc(int(name))
+            if r:
+                snap[int(name)] = r
+    return snap
+
+
+def cmdline(pid):
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            return f.read().decode(errors="replace")
+    except OSError:
+        return ""
+
+
+def main():
+    a = snapshot()
+    time.sleep(0.5)
+    t0 = time.monotonic()
+    b = snapshot()
+    dt = time.monotonic() - t0 + 0.5
+    with open("/proc/uptime") as f:
+        up = float(f.read().split()[0])
+
+    out = []
+    for root, tree in group({p: (v[0], v[1]) for p, v in b.items()}).items():
+        if "--chrome-native-host" in cmdline(root):
+            continue
+        # processes that vanished or appeared between samples only count when in both
+        both = [p for p in tree if p in a]
+        # ponytail: RSS sum overcounts shared pages, switch to smaps_rollup PSS if the numbers need to be exact
+        rss = sum(b[p][3] for p in tree)
+        ticks = sum(b[p][2] - a[p][2] for p in both)
+        try:
+            cwd = os.readlink(f"/proc/{root}/cwd")
+        except OSError:
+            cwd = ""
+        out.append({
+            "agent": b[root][1],
+            "pid": root,
+            "dir": os.path.basename(cwd) or "?" if cwd else "?",
+            "cwd": cwd,
+            "rssKb": rss,
+            "cpu": round(max(0.0, ticks / TICK / dt * 100), 1),
+            "procs": len(tree),
+            "ageSec": max(0, int(up - b[root][4] / TICK)),
+        })
+    out.sort(key=lambda x: -x["rssKb"])
+    print(json.dumps(out))
+
+
+def selftest():
+    m = {
+        1: (0, "init"),
+        10: (1, "claude"),
+        11: (10, "zsh"),
+        12: (11, "claude"),   # nested same comm, not a second root
+        13: (11, "node"),
+        20: (1, "codex"),
+        30: (1, "claude"),
+    }
+    g = group(m)
+    assert sorted(g) == [10, 20, 30], g
+    assert sorted(g[10]) == [10, 11, 12, 13], g[10]
+    assert g[30] == [30]
+    print("ok")
+
+
+if __name__ == "__main__":
+    selftest() if "--selftest" in sys.argv else main()
