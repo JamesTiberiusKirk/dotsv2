@@ -499,17 +499,22 @@ Singleton {
     // heartbeat.
     property var monitors: []
     property var monScales: ({})
+    property var monInfo: ({})       // { name: "3840x2160 · 120 Hz" }, the mode in use
     Process {
         id: monProbe
         running: false
-        command: ["sh", "-c", "hyprctl -j monitors 2>/dev/null | jq -c '[.[]|{name, scale}]'"]
+        command: ["sh", "-c", "hyprctl -j monitors 2>/dev/null | jq -c '[.[]|{name, scale, width, height, refreshRate}]'"]
         stdout: StdioCollector {
             onStreamFinished: {
                 let list;
                 try { list = JSON.parse(text.trim()); } catch (e) { return; }
-                const s = {};
-                for (const m of list) s[m.name] = m.scale;
+                const s = {}, info = {};
+                for (const m of list) {
+                    s[m.name] = m.scale;
+                    info[m.name] = m.width + "x" + m.height + " · " + Math.round(m.refreshRate) + " Hz";
+                }
                 root.monScales = s;
+                root.monInfo = info;
                 const names = list.map(m => m.name);
                 if (names.join() !== root.monitors.join()) root.monitors = names;
             }

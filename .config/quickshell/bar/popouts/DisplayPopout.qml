@@ -43,6 +43,8 @@ Popout {
     component ScaleRow: Item {
         id: sr
         property string name
+        // resolution and refresh rate in use, right of the name
+        property string info: ""
         property real scale: 1
         readonly property var presets: [1, 1.25, 1.5, 1.6, 2, 3]
         // Local echo of the click, the same trick
@@ -59,7 +61,9 @@ Popout {
         onActiveFocusChanged: if (!activeFocus) pick = shown
 
         width: displayPopout.contentWidth
-        height: 20
+        // two lines, always: name and mode on top, the pills under them. The
+        // mode arrives with the first probe and must not grow the row.
+        height: 36
         // arrows / h / l move the cursor, matching the sliders
         // and the idle steppers. Nearest-first, since the
         // live scale need not be one of ours.
@@ -87,13 +91,19 @@ Popout {
             color: sr.activeFocus ? Theme.track : "transparent"
         }
         Text {
+            id: srName
             text: sr.name
-            anchors.verticalCenter: parent.verticalCenter
             font.family: Theme.font; font.pixelSize: 11
+            color: Theme.bright
+        }
+        Text {
+            anchors { right: parent.right; baseline: srName.baseline }
+            text: sr.info
+            font.family: Theme.font; font.pixelSize: 10
             color: Theme.text
         }
         Row {
-            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            anchors { right: parent.right; bottom: parent.bottom }
             spacing: 4
             Repeater {
                 model: sr.presets
@@ -461,10 +471,20 @@ Popout {
         Repeater {
             model: Sys.monitors
             Column {
+                required property string modelData
+                required property int index
                 width: displayPopout.contentWidth
                 spacing: 6
+                // a rule between screens, with the same air below it as above
+                // (4 here + the 6 of this column = the 10 of the outer one)
+                Item {
+                    visible: index > 0
+                    width: parent.width; height: 5
+                    Rectangle { width: parent.width; height: 1; color: Theme.islandBorder }
+                }
                 ScaleRow {
                     name: modelData
+                    info: Sys.monInfo[modelData] ?? ""
                     scale: Sys.monScales[modelData] ?? 1
                 }
                 SourceRow {
@@ -476,6 +496,11 @@ Popout {
             }
         }
 
+        Rectangle {
+            visible: Sys.hasInputs
+            width: displayPopout.contentWidth; height: 1
+            color: Theme.islandBorder
+        }
         // every monitor at once: lit only when they all agree
         SourceRow {
             visible: Sys.hasInputs
