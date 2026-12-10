@@ -40,3 +40,7 @@ pkgbuilds/*/omarchy-pods/
 # nwg-displays writes these on apply; nothing sources them (lua config)
 .config/hypr/monitors.conf
 .config/hypr/workspaces.conf
+
+# Solaar state: rewritten constantly (battery level) and holds device serials.
+# The mouse profile dumps next to it are tracked.
+.config/solaar/config.yaml

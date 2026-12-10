@@ -174,6 +174,8 @@ hl.config({
 -- so all device tweaks live here regardless of which machine they apply to.
 hl.device({ name = "logitech-g203-prodigy-gaming-mouse", sensitivity = -1 })
 hl.device({ name = "tpps/2-ibm-trackpoint",              sensitivity = -0.4 })
+-- speed lives in the mouse (onboard profile, 600 to 1200 dpi), so no curve on top of it
+hl.device({ name = "logitech-g502-x-plus-1",             accel_profile = "flat", sensitivity = 0 })
 hl.device({
     name                 = "dell081c:00-044e:121f-touchpad",
     natural_scroll       = true,
@@ -342,7 +344,7 @@ hl.on("hyprland.start", function()
     -- first: load plugins + reload config so glass rules exist before bars spawn
     hl.exec_cmd("~/.config/hypr/scripts/load-plugins.sh")
     hl.exec_cmd("qs -n") -- owns bar + notifications + launcher (see .config/quickshell)
-    hl.exec_cmd("owncloud")
+    hl.exec_cmd("opencloud")
     hl.exec_cmd("hyprland-autoname-workspaces")
     hl.exec_cmd("~/go/bin/archangel watch") -- host daemon (repo: archangel/): brightness, hotplug (re-apply layout + wallpaper), and the Duo's hardware on binstar. Hyprland's PATH has no ~/go/bin
     hl.exec_cmd("~/go/bin/archangel mon apply --settle") -- waits for the connected set to hold still; works without the daemon

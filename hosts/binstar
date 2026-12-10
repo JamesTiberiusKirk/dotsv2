@@ -107,3 +107,4 @@ service power-profiles-daemon
 
 # music
 .config/spotify-player
+.config/solaar
