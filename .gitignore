@@ -8,6 +8,7 @@ __pycache__/
 !.claude/statusline-usage.sh
 !.claude/icons
 !.claude/cut-the-crap.md
+!.claude/skills
 
 # Theme runtime state — swapped by ~/.scripts/theme-apply, sources are tracked.
 .config/alacritty/colors.toml

@@ -45,6 +45,9 @@
 .claude/statusline-usage.sh
 .claude/settings.json
 .claude/CLAUDE.md
+.claude/skills/change-size
+.claude/skills/delete-comments
+.claude/skills/planner-worker-mode
 .claude/icons
 
 # agent-browser (config file only, the folder also holds saved logins)
