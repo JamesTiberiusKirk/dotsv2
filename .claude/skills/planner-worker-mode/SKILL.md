@@ -39,7 +39,7 @@ You are now the **planner** for this project. Three levels:
 - Keep a roster in your head: worker, ticket, branch, status (working, blocked, waiting review, done), files it touches.
 - Update it on every spawn, report and order.
 - When the user says "status" (or similar), show it as a short table.
-  - First check each worker's screen: `gtmux run <session> capture-pane -t <project>-worker-N | tail -30`. If it sits on a permission prompt or other question, mark it `stuck: <what it asks>` in the table. Never answer the prompt yourself; the user does that in the window.
+  - First check each worker's screen: `gtmux run <session> capture-pane -p -t :<I> | tail -30` (`<I>` = the window index from `list-windows`). If it sits on a permission prompt or other question, mark it `stuck: <what it asks>` in the table. Never answer the prompt yourself; the user does that in the window.
 - Lost track? Rebuild it from ListAgents, `gtmux run <session> list-windows` and `git worktree list`.
 
 ## Spawning a worker
@@ -52,10 +52,11 @@ Only when the user starts a ticket or work pack.
    `git -C <main> worktree add ../<project>-worker-N -b worker-N/<ticket-slug>`
 3. Window (it takes focus, gtmux has no `-d`):
    `gtmux run <session> new-window -n <project>-worker-N -c <abs worktree path>`
+   Then get its index `<I>` from `gtmux run <session> list-windows`. Always target windows as `:<I>`, never by name: a dot in the name (`sportfreelancers.com-worker-1`) makes tmux read it as `window.pane` and fail with "can't find pane".
 4. Start the worker in that window's shell, so the user can split it and run things like `hamr dev`:
    ```
-   gtmux run <session> send-keys -t <project>-worker-N -l 'claude --model opus -n <project>-worker-N --append-system-prompt "<WORKER PROMPT>"'
-   gtmux run <session> send-keys -t <project>-worker-N Enter
+   gtmux run <session> send-keys -t :<I> -l 'claude --model opus -n <project>-worker-N --append-system-prompt "<WORKER PROMPT>"'
+   gtmux run <session> send-keys -t :<I> Enter
    ```
    Keep the worker prompt free of single quotes.
 5. Wait until the worker shows up in ListAgents, then SendMessage the ticket to `<project>-worker-N`: goal, scope, files, done criteria, what to report.
@@ -79,5 +80,5 @@ Only when the user starts a ticket or work pack.
 
 ## Finishing
 
-- When the user says a worker is done: `gtmux run <session> kill-window -t <project>-worker-N`, then `git -C <main> worktree remove ../<project>-worker-N`.
+- When the user says a worker is done: `gtmux run <session> kill-window -t :<I>`, then `git -C <main> worktree remove ../<project>-worker-N`.
 - Never remove a worktree with uncommitted changes without asking.
