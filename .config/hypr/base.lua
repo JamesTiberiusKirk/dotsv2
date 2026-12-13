@@ -176,6 +176,7 @@ hl.device({ name = "logitech-g203-prodigy-gaming-mouse", sensitivity = -1 })
 hl.device({ name = "tpps/2-ibm-trackpoint",              sensitivity = -0.4 })
 -- speed lives in the mouse (onboard profile, 600 to 1200 dpi), so no curve on top of it
 hl.device({ name = "logitech-g502-x-plus-1",             accel_profile = "flat", sensitivity = 0 })
+hl.device({ name = "logitech-usb-receiver",              accel_profile = "flat", sensitivity = 0 }) -- same G502, as deathstar names it
 hl.device({
     name                 = "dell081c:00-044e:121f-touchpad",
     natural_scroll       = true,
