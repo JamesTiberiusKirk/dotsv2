@@ -66,9 +66,9 @@ local DEFAULTS = {
     },
     -- the panel left of two DisplayLink screens
     legion = {
-        ["eDP-1"]   = { mode = "preferred", pos = "-1920x0", scale = 1 },
-        ["DVI-I-1"] = { mode = "preferred", pos = "0x0",     scale = 1 },
-        ["DVI-I-2"] = { mode = "preferred", pos = "2560x0",  scale = 1 },
+        ["eDP-1"]   = { mode = "preferred", pos = "0x0",    scale = 1 },
+        ["DVI-I-1"] = { mode = "preferred", pos = "1920x0", scale = 1 },
+        ["DVI-I-2"] = { mode = "preferred", pos = "4480x0", scale = 1 },
     },
 }
 local FALLBACK = { mode = "preferred", pos = "auto", scale = 1 }

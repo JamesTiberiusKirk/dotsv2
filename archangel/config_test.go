@@ -160,9 +160,9 @@ func TestConfigRealFilesMatchOldTables(t *testing.T) {
 			"eDP-1": {"preferred", "0x0", "1"},
 		},
 		"legion": {
-			"eDP-1":   {"preferred", "-1920x0", "1"},
-			"DVI-I-1": {"preferred", "0x0", "1"},
-			"DVI-I-2": {"preferred", "2560x0", "1"},
+			"eDP-1":   {"preferred", "0x0", "1"},
+			"DVI-I-1": {"preferred", "1920x0", "1"},
+			"DVI-I-2": {"preferred", "4480x0", "1"},
 		},
 	}
 	for host, want := range oldDefaults {
