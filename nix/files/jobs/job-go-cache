@@ -1,0 +1,4 @@
+#!/bin/sh
+# desc: Wipe the Go build cache (~/.cache/go-build)
+export PATH=/run/current-system/sw/bin:$PATH
+exec /usr/local/bin/job go-cache runuser -u darthvader -- env HOME=/home/darthvader go clean -cache

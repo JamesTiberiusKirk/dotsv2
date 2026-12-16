@@ -19,6 +19,9 @@
 .scripts/gomodrename.sh
 .scripts/hypr-doc-gen
 .scripts/hyprx
+.scripts/hl-run
+.scripts/glass
+.scripts/qsmenu
 .scripts/imports
 .scripts/layout-switcher.sh
 .scripts/menu/common
@@ -57,6 +60,7 @@
 .config/archangel
 .config/gtmux
 .config/hypr
+.config/quickshell
 .config/pipewire
 .config/themes
 .config/hyprland-autoname-workspaces
@@ -65,16 +69,14 @@
 .config/nvim
 .config/wezterm
 .config/workspacer
+.config/mimeapps.list
 .config/opencode/opencode.jsonc
 .config/opencode/package.json
 .config/opencode/package-lock.json
 .config/opencode/tui.json
 .config/opencode/themes/glass.json
 
-# system (root-installed copies via dots-link, not symlinks)
-# Arch/systemd box: the runit/elogind tree does not apply, and the udev
-# pstate rule is intel-only (this is AMD). PCI runtime PM still applies.
-system/etc/udev/rules.d/92-runtime-pm.rules
+# system: NixOS, see nix/ (no system/ or service lines here)
 
 # music
 .config/spotify-player

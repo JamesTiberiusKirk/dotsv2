@@ -160,7 +160,7 @@ if [[ $(uname) = "Darwin" ]]; then
 	export PATH="/Applications/WezTerm.app/Contents/MacOS:$PATH"
 fi
 if [[ $(uname) = "Linux" ]]; then
-	export XDG_DATA_DIRS=/usr/share:/usr/local/share
+	[ -e /etc/NIXOS ] || export XDG_DATA_DIRS=/usr/share:/usr/local/share
 	yay() {
 		local args=("$@")
 		local packages_file="$HOME/.config/installed_packages/common.txt"

@@ -1,0 +1,4 @@
+#!/bin/sh
+# desc: Delete Docker build cache unused for 7 days
+export PATH=/run/current-system/sw/bin:$PATH
+exec /usr/local/bin/job docker-cache sh -c 'docker info >/dev/null 2>&1 || exit 0; docker builder prune -a -f --filter until=168h'

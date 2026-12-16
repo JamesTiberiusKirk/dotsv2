@@ -1,0 +1,4 @@
+#!/bin/sh
+# desc: Delete Nix store paths and system generations older than 30 days
+export PATH=/run/current-system/sw/bin:$PATH
+exec /usr/local/bin/job nix-gc nix-collect-garbage --delete-older-than 30d
