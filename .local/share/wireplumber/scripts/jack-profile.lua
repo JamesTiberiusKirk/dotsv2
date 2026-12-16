@@ -100,3 +100,50 @@ SimpleEventHook {
     end
   end
 }:register ()
+
+-- Pause media on headphone unplug, never on plug.
+--
+-- Stock linking.pause-playback pauses players whenever their sink is removed.
+-- Plugging the jack in swaps profiles, which removes the Speaker sink. Bluetooth
+-- can do the same: switching the codec just after connecting recreates the sink.
+-- So the setting is on only once a headphone sink has been there for a while.
+-- The delay also leaves it on while the stock hook handles an unplug.
+-- ponytail: unplugging within SETTLE_MSEC of plugging in does not pause; raise
+-- it if bluetooth still pauses on connect.
+SETTLE_MSEC = 10000
+
+local PAUSE = "linking.pause-playback"
+local HEADPHONES = { "Headphones", "^bluez_output", "^alsa_output%.usb" }
+
+headphone_om = ObjectManager {
+  Interest { type = "node", Constraint { "media.class", "=", "Audio/Sink" } },
+}
+
+settle_source = nil
+
+local function headphonesPresent ()
+  for node in headphone_om:iterate () do
+    for _, pattern in ipairs (HEADPHONES) do
+      if (node.properties ["node.name"] or ""):find (pattern) then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+local function settle ()
+  if settle_source then
+    settle_source:destroy ()
+  end
+  settle_source = Core.timeout_add (SETTLE_MSEC, function ()
+    settle_source = nil
+    Settings.set (PAUSE, Json.Boolean (headphonesPresent ()))
+    return false
+  end)
+end
+
+Settings.set (PAUSE, Json.Boolean (false))
+headphone_om:connect ("object-added", settle)
+headphone_om:connect ("object-removed", settle)
+headphone_om:activate ()
