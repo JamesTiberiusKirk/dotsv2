@@ -39,6 +39,7 @@ edk2-ovmf
 elogind-runit
 evtest
 ex-vi-compat
+fastfetch
 fblog
 freecad
 freerdp

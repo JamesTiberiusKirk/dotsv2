@@ -16,6 +16,9 @@ let
         sleep 0.5
       done
     ) &
+    # PAM starts and unlocks the keyring, but that daemon quits after 2 minutes
+    # unless something claims it. This claims it.
+    /run/wrappers/bin/gnome-keyring-daemon --start --components=secrets >/dev/null 2>&1 || true
     exec ${pkgs.hyprland}/bin/start-hyprland
   '';
 in

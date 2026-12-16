@@ -75,7 +75,10 @@ if [ "$1" = "--current" ]; then
     ARGS=(--transition-type none)
 elif [ "$TRANSITION" = "grow" ] || [ "$TRANSITION" = "outer" ]; then
     # hyprctl reports "x, y" from the top-left; swww counts from the bottom-left
-    POS=$(hyprctl cursorpos 2>/dev/null | tr -d ' ')
+    # cursorpos is global, the transition wants it inside the monitor. A monitor
+    # left of 0,0 made it negative, which awww rejects and no picture changed.
+    POS=$(hyprctl monitors -j 2>/dev/null | jq -r --argjson c "[$(hyprctl cursorpos 2>/dev/null)]" \
+        '.[] | select(.focused) | "\([$c[0] - .x, 0] | max),\([$c[1] - .y, 0] | max)"' 2>/dev/null)
     [ -n "$POS" ] && ARGS+=(--transition-pos "$POS" --invert-y)
 fi
 

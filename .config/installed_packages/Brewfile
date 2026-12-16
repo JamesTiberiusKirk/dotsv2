@@ -19,6 +19,7 @@ brew "tree-sitter-cli"
 # CLI utilities
 brew "bat"
 brew "btop"
+brew "fastfetch"
 brew "htop"
 brew "tree"
 brew "tig"

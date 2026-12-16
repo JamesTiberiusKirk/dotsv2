@@ -127,6 +127,11 @@
   # USB is left at the kernel default on purpose (Logitech receivers).
   services.udev.extraRules = ''
     ACTION!="remove", SUBSYSTEM=="pci", ATTR{power/control}="auto"
+
+    # brightness without root, same as Arch's 90-brightnessctl.rules: archangel
+    # writes the screen (video group), keyboard lights go to the input group
+    ACTION=="add", SUBSYSTEM=="backlight", RUN+="${pkgs.coreutils}/bin/chgrp video /sys/class/backlight/%k/brightness", RUN+="${pkgs.coreutils}/bin/chmod g+w /sys/class/backlight/%k/brightness"
+    ACTION=="add", SUBSYSTEM=="leds", RUN+="${pkgs.coreutils}/bin/chgrp input /sys/class/leds/%k/brightness", RUN+="${pkgs.coreutils}/bin/chmod g+w /sys/class/leds/%k/brightness"
   '';
 
   # archangel + dots-link need building once per user (go install).

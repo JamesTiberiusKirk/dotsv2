@@ -12,8 +12,19 @@ let
           ${pkgs.hyprland}/bin/hyprctl plugin load "$so" >/dev/null 2>&1 || true
         done
         ;;
-      list) ${pkgs.hyprland}/bin/hyprctl plugin list ;;
+      # same layout as the real hyprpm, dots-link reads it
+      list) printf 'Plugin %s\nenabled: true\n' hyprglass dynamic-cursors ;;
       *) echo "hyprpm shim: only 'reload' and 'list' exist on NixOS" >&2; exit 1 ;;
+    esac
+  '';
+
+  # The dots call elogind's `loginctl suspend|hibernate|reboot|poweroff`.
+  # systemd keeps those verbs in systemctl, so pass them on.
+  loginctlShim = pkgs.writeShellScriptBin "loginctl" ''
+    case "''${1:-}" in
+      suspend|hibernate|hybrid-sleep|suspend-then-hibernate|reboot|poweroff|halt)
+        exec ${pkgs.systemd}/bin/systemctl "$@" ;;
+      *) exec ${pkgs.systemd}/bin/loginctl "$@" ;;
     esac
   '';
 in
@@ -30,8 +41,17 @@ in
   systemd.user.services.hypridle.enable = false;
   environment.sessionVariables.NIXOS_OZONE_WL = "1";
 
+  # Lets `gsettings` find the desktop schemas (theme-apply sets dark mode and
+  # the GTK theme through it).
+  programs.dconf.enable = true;
+  environment.sessionVariables.XDG_DATA_DIRS = [
+    "${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}"
+  ];
+
   environment.systemPackages = [
     (lib.hiPrio hyprpmShim)
+    (lib.hiPrio loginctlShim)
+    pkgs.gtk3 # gtk-launch, the launcher starts every app with it
     hyprglass
     dynCursors
   ];

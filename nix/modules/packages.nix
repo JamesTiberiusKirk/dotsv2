@@ -20,7 +20,7 @@ in
   environment.systemPackages = with pkgs; [
     # shell and base tools
     keyd zsh git gh go gcc gnumake pkg-config nodejs python3 lua5_1 luarocks
-    bat bc fzf jq ripgrep tree tmux htop btop rsync curl wget unzip p7zip
+    bat bc fzf jq ripgrep tree tmux htop btop fastfetch rsync curl wget unzip p7zip
     file strace usbutils pciutils evtest powertop iw acpi
     neovim vim sqlite litecli pgcli lazygit lazydocker docker-compose
     docker-buildx tig tree-sitter ueberzugpp shellcheck man-db
@@ -36,6 +36,7 @@ in
     hyprland-autoname-workspaces nwg-displays wayfreeze
     swaybg waybar wofi
     grim slurp satty wl-clipboard wl-screenrec zenity
+    lm_sensors mesa-demos xinput
     playerctl brightnessctl ddcutil pulseaudio pavucontrol pasystray
     pipewire.jack imagemagick tesseract ffmpeg mpv imv nautilus glib xdg-utils
     gvfs raylib networkmanagerapplet blueman solaar impala
@@ -44,20 +45,20 @@ in
     wezterm alacritty
     # theming: cursor, icons, GTK, Qt
     apple-hyprcursor apple-cursor
-    adwaita-icon-theme adwaita-icon-theme-legacy hicolor-icon-theme
+    adwaita-icon-theme adwaita-icon-theme-legacy hicolor-icon-theme adwaita-fonts
     gruvbox-gtk-theme gruvbox-material-gtk-theme materia-theme
     kdePackages.qt6ct libsForQt5.qt5ct lxappearance seahorse
     libsForQt5.qtstyleplugin-kvantum kdePackages.qtstyleplugin-kvantum
     kdePackages.qtconnectivity kdePackages.qtlanguageserver kdePackages.qttools
     # apps
-    brave discord vesktop vencord telegram-desktop spotify-player
+    (brave.override { commandLineArgs = "--ozone-platform=wayland"; }) discord vesktop vencord telegram-desktop spotify-player
     opencloud-desktop librepods transmission_4-gtk bitwarden-cli
     orca-slicer freecad remmina freerdp mumble xournalpp rnote
     zathura neovide rquickshare zmk-studio agent-browser playwright
     # languages and build tools
     rustc cargo clippy rustfmt rust-analyzer
     bun dotnet-sdk ruby uv cmake ninja
-    pkgsCross.mingwW64.buildPackages.gcc
+    pkgsCross.mingw-msvcrt-x86_64.buildPackages.gcc
     typst pandoc tailwindcss-language-server
     (texlive.withPackages (ps: with ps; [
       scheme-basic collection-binextra collection-fontsrecommended
