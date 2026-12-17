@@ -41,6 +41,7 @@ evtest
 ex-vi-compat
 fastfetch
 fblog
+ffmpegthumbnailer
 freecad
 freerdp
 fuse2

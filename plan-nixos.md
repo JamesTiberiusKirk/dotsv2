@@ -4,29 +4,20 @@ Goal: find out if NixOS suits us. Pass = later move every Linux host to
 NixOS, Mac gets plain Nix, servers maybe after. No machine changes until
 the Legion trial is done.
 
-## Status (2026-12-16, 14:20) - RESUME HERE
+## Status (2026-12-16, 17:30) - RESUME HERE
 NixOS is installed and in daily use on the Legion. Wi-Fi address `.74`, cable
 `.73`, login `darthvader`. Windows drive checked identical before and after.
 
-**Done:** full package parity, launcher, power menu, keychain, dark mode, Brave
-on Wayland with the profile copied over, wallpapers, Bluetooth, Wi-Fi, dots
-pushed and synced.
+**Passed:** sound, brightness keys, runner reboot, suspend (menu and lid),
+hibernate, lock screen, a Steam game (CS 1.6, drew no window on first launch,
+fine on the second). `dots-link sync` applies the nix config.
+
+**Not tested yet:** Windows boot via F12, power button tap and hold, charge limit.
 
 **Waiting on the user**
-- Add the Legion's new SSH key to GitHub.
-- Switch to the newest build (brightness permission, fastfetch):
-  `sudo nixos-rebuild switch --flake path:/home/darthvader/.dots/nix#legion`
-  then `sudo udevadm trigger -c add -s backlight -s leds`.
+- Logins: Tailscale, Mullvad, Claude.
 - Choose: keep the greetd login box, or plain tty + `hyprx` (hyprx must not
   start its own pipewire on NixOS).
-
-**Not tested yet:** sound by ear, brightness keys, suspend, hibernate, Windows
-boot via F12, a Steam game, charge limit.
-
-**Next**
-- dots-link: apply nix config as part of `sync`.
-- Link Pictures and Documents to OpenCloud once it has finished syncing.
-- Delete `~/.dots-before-sync` and the `Brave-Browser.before-copy` profile.
 - Self-hosted Brave sync (sync-lite) on the server, undecided.
 - Wipe the installer stick, it holds the full dots history.
 
