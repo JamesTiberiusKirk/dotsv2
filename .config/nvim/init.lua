@@ -267,9 +267,10 @@ require('lazy').setup({
   {
     'numToStr/Comment.nvim',
     opts = {
-      pre_hook = function()
-        if vim.bo.filetype == 'env' then
-          return vim.bo.commentstring
+      -- nvim 0.12 get_parser returns nil instead of erroring, which crashes Comment.nvim
+      pre_hook = function(ctx)
+        if not vim.treesitter.get_parser(0, nil, { error = false }) then
+          return require('Comment.ft').get(vim.bo.filetype, ctx.ctype) or vim.bo.commentstring
         end
       end,
     },
