@@ -253,6 +253,18 @@ gtmux.bind_root("C-7", function() gtmux.select_window(7) end)
 gtmux.bind_root("C-8", function() gtmux.select_window(8) end)
 gtmux.bind_root("C-9", function() gtmux.select_window(9) end)
 
+-- Other machines (sidebar sections, `gtmux attach legion:`). On the machine
+-- itself its entry counts as local. Full tailnet name: the short one does not
+-- resolve. The guard keeps this file loading on a gtmux without gtmux.hosts.
+if gtmux.hosts then
+	gtmux.hosts{
+		{
+			name = "legion",
+			host = "legion-1.inanga-degree.ts.net",
+		},
+	}
+end
+
 -- Sidebar: bundled dock widget (SESSIONS list + Clanker agent panes; click a
 -- row to jump there). Options: see `require("gtmux.sidebar")` in the gtmux
 -- default config. prefix+B toggles it (below).

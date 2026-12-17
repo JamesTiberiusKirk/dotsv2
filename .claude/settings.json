@@ -16,7 +16,7 @@
       "/Users/dumitruvulpe/.agent-browser"
     ]
   },
-  "model": "claude-fable-5-2[1m]",
+  "model": "opus",
   "enabledMcpjsonServers": [
     "hamr-dev",
     "playwright"
