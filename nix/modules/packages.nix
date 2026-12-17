@@ -22,6 +22,7 @@ in
     keyd zsh git gh go gcc gnumake pkg-config nodejs python3 lua5_1 luarocks
     bat bc fzf jq ripgrep tree tmux htop btop fastfetch rsync curl wget unzip p7zip
     file strace usbutils pciutils evtest powertop iw acpi
+    fd yq-go zip lsof psmisc nettools openssl traceroute ethtool
     neovim vim sqlite litecli pgcli lazygit lazydocker docker-compose
     docker-buildx tig tree-sitter ueberzugpp shellcheck man-db
     bind netcat-gnu openresolv cifs-utils btrfs-progs dosfstools mtools
