@@ -59,6 +59,7 @@ in
     # languages and build tools
     rustc cargo clippy rustfmt rust-analyzer
     bun dotnet-sdk ruby uv cmake ninja
+    flutter jdk21 android-tools
     pkgsCross.mingw-msvcrt-x86_64.buildPackages.gcc
     typst pandoc tailwindcss-language-server
     (texlive.withPackages (ps: with ps; [

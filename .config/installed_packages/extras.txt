@@ -1,7 +1,9 @@
+android-tools
 arduino-cli
 arm-none-eabi-gcc
 arm-none-eabi-newlib
 dfu-util
+flutter-bin
 gimp
 hugo
 inkscape
