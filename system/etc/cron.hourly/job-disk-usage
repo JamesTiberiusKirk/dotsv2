@@ -3,22 +3,37 @@
 # The guard sits before the wrapper so the status file only changes on real runs.
 out=${DISK_USAGE_OUT:-/var/lib/jobs/disk-usage.tsv}
 if [ "$1" != scan ]; then
-	[ -n "$(find "$out" -mmin -660 2>/dev/null)" ] && exit 0
+	# the bar runs jobs by hand through pkexec, which sets PKEXEC_UID: always scan then
+	if [ -z "$PKEXEC_UID" ] && [ -n "$(find "$out" -mmin -660 2>/dev/null)" ]; then exit 0; fi
 	exec /usr/local/bin/job disk-usage nice -n 19 ionice -c3 "$0" scan
 fi
 
 home=/home/darthvader
 tmp=$out.tmp.$$
 rows=$tmp.rows
-trap 'rm -f "$tmp" "$tmp.rows" "$tmp.home"' EXIT
+trap 'rm -f "$tmp"*' EXIT
+TAB=$(printf '\t')
 rootdev=$(stat -c %d /)
-sys=$(du -x -k -s / 2>/dev/null | cut -f1)
+# one walk gives the total (the `/` line) and the 3 deep entries for the detail
+du -x -k -d3 / 2>/dev/null >"$tmp.sys"
+sys=$(awk -F'\t' '$2=="/"{print $1}' "$tmp.sys")
 sys=${sys:-0}
 used=$(df -k --output=used / | tail -n 1 | tr -d ' ')
 : >"$rows"
 acc=0 # everything measured outside `system`, for the snapshot estimate
 
 row() { [ "${1:-0}" -ge 1024 ] && printf 'row\t%s\t%s\n' "$1" "$2" >>"$rows"; }
+# detail <row name> <text>: shown under the row in the bar, only for rows of 20 GiB or more
+detail() { [ -n "$2" ] && printf 'detail\t%s\t%s\n' "$1" "$2" >>"$rows"; return 0; }
+big() { [ "${1:-0}" -ge 20971520 ]; }
+# hs <kb>: 58G or 900M
+hs() { awk -v k="$1" 'BEGIN { if (k >= 1048576) printf "%dG", k / 1048576 + 0.5; else printf "%dM", k / 1024 + 0.5 }'; }
+# top3: stdin "<kb>TAB<name>" lines, out "name 58G · name 9G · name 1G"
+top3() {
+	sort -t "$TAB" -k1,1nr | head -n 3 | while IFS=$TAB read -r kb n; do
+		printf '%s %s\n' "$n" "$(hs "$kb")"
+	done | awk 'NR > 1 { printf " · " } { printf "%s", $0 } END { print "" }'
+}
 # a bucket on the same device as / is inside `du -s /`: take it off `system`
 # (separate btrfs subvolumes are already left out by -x)
 bucket() { # bucket <kb> <name> <path>
@@ -30,17 +45,53 @@ bucket() { # bucket <kb> <name> <path>
 }
 
 homekb=0
-du -x -k -d1 "$home" 2>/dev/null >"$tmp.home"
-while IFS="$(printf '\t')" read -r kb path; do
-	if [ "$path" = "$home" ]; then homekb=$kb; else row "$kb" "${path##*/}"; fi
+du -x -k -d2 "$home" 2>/dev/null >"$tmp.home"
+: >"$tmp.kids"
+while IFS=$TAB read -r kb path; do
+	if [ "$path" = "$home" ]; then homekb=$kb; continue; fi
+	rel=${path#"$home"/}
+	case $rel in
+	*/*) printf '%s\t%s\t%s\n' "${rel%%/*}" "$kb" "${rel#*/}" >>"$tmp.kids" ;;
+	*)
+		row "$kb" "$rel"
+		# du prints children before their parent, so the kids file is complete here
+		big "$kb" && detail "$rel" "$(awk -F'\t' -v t="$rel" '$1 == t { print $2 "\t" $3 }' "$tmp.kids" | top3)"
+		;;
+	esac
 done <"$tmp.home"
 acc=$((acc + homekb))
 [ "$(stat -c %d "$home" 2>/dev/null)" = "$rootdev" ] && sys=$((sys - homekb))
 
+# docker's own view: images and volumes, size and how many are in use
+dockerdetail() {
+	command -v docker >/dev/null 2>&1 || return 0
+	timeout 60 docker system df --format '{{.Type}}\t{{.TotalCount}}\t{{.Active}}\t{{.Size}}' 2>/dev/null | awk -F'\t' '
+		function g(s, n, u, m, b) {
+			n = s + 0; u = s; sub(/^[0-9.]+/, "", u)
+			m = (u == "kB" || u == "KB") ? 1e3 : (u == "MB") ? 1e6 : (u == "GB") ? 1e9 : (u == "TB") ? 1e12 : 1
+			b = n * m / 1e9
+			return b >= 1 ? sprintf("%dG", b + 0.5) : sprintf("%dM", b * 1e3 + 0.5)
+		}
+		$1 == "Images" { w = "images" }
+		$1 == "Local Volumes" { w = "volumes" }
+		$1 != "Images" && $1 != "Local Volumes" { next }
+		{ out = out (out ? " · " : "") w " " g($4) ", " $3 " of " $2 " used" }
+		END { print out }'
+}
+
 for b in "docker:/var/lib/docker" "virtual machines:/var/lib/libvirt/images"; do
 	p=${b#*:}
+	name=${b%%:*}
 	[ -d "$p" ] || continue
-	bucket "$(du -x -k -s "$p" 2>/dev/null | cut -f1)" "${b%%:*}" "$p"
+	du -x -k -a -d1 "$p" 2>/dev/null >"$tmp.b"
+	kb=$(awk -F'\t' -v p="$p" '$2 == p { print $1 }' "$tmp.b")
+	bucket "$kb" "$name" "$p"
+	big "$kb" || continue
+	if [ "$name" = docker ]; then
+		detail "$name" "$(dockerdetail)"
+	else
+		detail "$name" "$(awk -F'\t' -v p="$p" '$2 != p { print $1 "\t" substr($2, length(p) + 2) }' "$tmp.b" | top3)"
+	fi
 done
 
 swapkb=0
@@ -49,22 +100,91 @@ for f in $(swapon --noheadings --show=NAME,TYPE 2>/dev/null | awk '$2=="file"{pr
 	swapkb=$((swapkb + $(du -k "$f" 2>/dev/null | cut -f1)))
 	swapf=$f
 done
-# counted, so it stays out of `system` and the snapshot estimate, but not listed
+# counted, so it stays out of `system` and the snapshot estimate, and listed on its own
 if [ -n "$swapf" ]; then
+	row "$swapkb" "swap file"
 	acc=$((acc + swapkb))
 	[ "$(stat -c %d "$swapf" 2>/dev/null)" = "$rootdev" ] && sys=$((sys - swapkb))
 fi
 
 [ "$sys" -ge 0 ] || sys=0
 row "$sys" system
+if big "$sys"; then
+	# entries exactly 3 deep (/var/lib/flatpak), minus buckets, home and the swap dir
+	swapdir=
+	[ -n "$swapf" ] && swapdir=${swapf%/*}
+	detail system "$(awk -F'\t' -v h="$home" -v s="$swapdir" '
+		{ n = split($2, a, "/") }
+		n != 4 || $2 == "/var/lib/docker" || $2 == "/var/lib/libvirt/images" { next }
+		index($2, h "/") == 1 { next }
+		s != "" && (index($2, s "/") == 1 || $2 == s) { next }
+		{ print }' "$tmp.sys" | top3)"
+fi
 acc=$((acc + sys))
 
-# Snapshots share data with live files, so they cannot be sized directly: the
-# remainder is the honest estimate. The disk is zstd compressed and du reports
-# uncompressed sizes, so it can come out negative, and then there is no row.
-if [ -d /.snapshots ]; then
+# snapshot count and oldest date, from the numbered dirs
+snapdetail() { # snapdetail <row name>
+	n=0
+	oldest=
+	for d in /.snapshots/[0-9]*/; do
+		[ -d "$d" ] || continue
+		n=$((n + 1))
+		m=$(stat -c %Y "$d")
+		[ -z "$oldest" ] || [ "$m" -lt "$oldest" ] && oldest=$m
+	done
+	[ "$n" -gt 0 ] && detail "$1" "$n snapshots, oldest $(date -d "@$oldest" '+%b %-d')"
+	return 0
+}
+
+# du is uncompressed, so `used - du` goes negative on this zstd disk. compsize
+# gives the on-disk bytes of the live data (one call, so shared extents count
+# once); the rest of `used` is held only by snapshots.
+snapkb=
+if [ -d /.snapshots ] && command -v compsize >/dev/null 2>&1; then
+	rsrc=$(findmnt -rn -t btrfs -o TARGET,SOURCE 2>/dev/null | awk '$1 == "/" { sub(/\[.*/, "", $2); print $2 }')
+	mnts=$(findmnt -rn -t btrfs -o TARGET,SOURCE 2>/dev/null | awk -v s="$rsrc" '
+		{ t = $1; src = $2; sub(/\[.*/, "", src) }
+		src == s && t != "/.snapshots" && index(t, "/.snapshots/") != 1 { gsub(/\\x20/, " ", t); print t }')
+	# plus subvolumes nested inside those without a mount of their own (their
+	# top dir has inode 256): -x would skip them. One level deep only.
+	nested=$(printf '%s\n' "$mnts" | while IFS= read -r m; do
+		find "$m" -xdev -mindepth 1 -type d -inum 256 2>/dev/null
+	done | while IFS= read -r d; do
+		case $d in /.snapshots | /.snapshots/*) continue ;; esac
+		[ "$(stat -f -c %T "$d" 2>/dev/null)" = btrfs ] && printf '%s\n' "$d"
+	done)
+	[ -n "$nested" ] && mnts="$mnts
+$nested"
+	if [ -n "$rsrc" ] && [ -n "$mnts" ]; then
+		oldifs=$IFS
+		IFS='
+'
+		set -f
+		# shellcheck disable=SC2086
+		set -- $mnts
+		set +f
+		IFS=$oldifs
+		live=$(compsize -x -b "$@" 2>/dev/null | awk '$1 == "TOTAL" { print $3 }')
+		# against the data bytes alone: df's `used` also holds the metadata
+		data=$(btrfs filesystem df -b / 2>/dev/null | sed -n 's/^Data.*used=\([0-9]*\).*/\1/p' | head -n 1)
+		case $live in
+		'' | *[!0-9]*) ;;
+		*) snapkb=$((${data:-$((used * 1024))} / 1024 - live / 1024)) ;;
+		esac
+	fi
+fi
+if [ -n "$snapkb" ]; then
+	if [ "$snapkb" -gt 1048576 ]; then
+		row "$snapkb" snapshots
+		big "$snapkb" && snapdetail snapshots
+	fi
+elif [ -d /.snapshots ]; then
+	# no compsize: the remainder is the estimate, and may still be negative
 	rest=$((used - acc))
-	[ "$rest" -gt 1048576 ] && printf 'row\t%s\tsnapshots (estimate)\n' "$rest" >>"$rows"
+	if [ "$rest" -gt 1048576 ]; then
+		row "$rest" "snapshots (estimate)"
+		big "$rest" && snapdetail "snapshots (estimate)"
+	fi
 fi
 
 {

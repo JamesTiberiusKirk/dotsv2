@@ -9,7 +9,7 @@ import QtQuick
 Singleton {
     id: root
 
-    property var jobs: []           // [{ name, sched, status, last, next, log, desc, path }]
+    property var jobs: []           // [{ name, sched, status, last, next, log, desc, path, started }]
     readonly property int count: jobs.length
     readonly property int failed: jobs.filter(j => j.status === "failed").length
     readonly property int running: jobs.filter(j => j.status === "running").length
@@ -50,11 +50,11 @@ done
         stdout: StdioCollector { onStreamFinished: root.parse(text) }
     }
 
-    function refresh() { if (!reader.running) reader.running = true; }
+    function refresh() { if (!reader.running) { markFresh(); reader.running = true; } }
 
-    // 30s, 2s while anything runs
+    // 30s, 2s while anything runs or a finished run awaits its read
     Timer {
-        interval: root.running > 0 ? 2000 : 30000
+        interval: root.running > 0 || Object.keys(root.pending).length > 0 || Object.keys(root.awaiting).length > 0 ? 2000 : 30000
         running: true; repeat: true; triggeredOnStart: true
         onTriggered: root.refresh()
     }
@@ -79,8 +79,9 @@ done
                 : (j.ended && j.code === "0") ? "ok" : "failed";
             return { name: n, sched: j.sched, status: status, last: j.ended || j.started,
                      next: nextRun(j.sched, j.started), log: j.log, code: j.code, desc: j.desc,
-                     path: root.cron + "/cron." + j.sched + "/job-" + n };
+                     path: root.cron + "/cron." + j.sched + "/job-" + n, started: j.started };
         });
+        resolveRuns();
     }
 
     // hourly: next HH:01. weekly: own last start + 7 days ("~": anacron fires it when the laptop is awake);
@@ -107,17 +108,54 @@ done
         return Math.floor(s / 86400) + "d ago";
     }
 
-    // Polkit asks for the password, so an agent has to be running (LCARS has one; the bar does not).
+    // Names with a live pkexec run. Reassigned, never mutated, so bindings react.
+    property var pending: ({})
+    // name -> { code, at, ran }, set once the first read after the exit has landed
+    property var lastRun: ({})
+    // exited runs waiting for a read that started after the exit: name -> { code, before, fresh }
+    property var awaiting: ({})
+
     function runNow(job) {
-        Quickshell.execDetached(["pkexec", job.path]);
-        fastPoll.n = 30;
-        fastPoll.start();
+        if (pending[job.name]) return;
+        pending = Object.assign({}, pending, { [job.name]: true });
+        runner.createObject(root, { jobName: job.name, path: job.path, before: job.started ?? 0 });
+        refresh();
     }
-    // the password prompt takes a while: poll every 2s for ~60s after a click
-    Timer {
-        id: fastPoll
-        property int n: 0
-        interval: 2000; repeat: true
-        onTriggered: { root.refresh(); if (--n <= 0) stop(); }
+
+    Component {
+        id: runner
+        Process {
+            property string jobName
+            property string path
+            property real before
+            command: ["pkexec", path]
+            running: true
+            onExited: code => {
+                const p = Object.assign({}, root.pending);
+                delete p[jobName];
+                root.pending = p;
+                root.awaiting = Object.assign({}, root.awaiting, { [jobName]: { code: code, before: before, fresh: false } });
+                root.refresh();
+                destroy();
+            }
+        }
+    }
+
+    // a read that is already in flight may predate the exit, so only reads started later resolve it
+    function markFresh() {
+        for (const n in awaiting) awaiting[n].fresh = true;
+    }
+
+    function resolveRuns() {
+        const done = Object.keys(awaiting).filter(n => awaiting[n].fresh);
+        if (!done.length) return;
+        const lr = Object.assign({}, lastRun), aw = Object.assign({}, awaiting);
+        for (const n of done) {
+            const j = jobs.find(x => x.name === n);
+            lr[n] = { code: aw[n].code, at: Date.now(), ran: !!j && j.started !== aw[n].before };
+            delete aw[n];
+        }
+        lastRun = lr;
+        awaiting = aw;
     }
 }

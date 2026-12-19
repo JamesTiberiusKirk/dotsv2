@@ -37,12 +37,15 @@ var sysMaps = []sysMap{
 	{src: "system/etc/cron.hourly", dst: "/etc/cron.hourly"},
 	{src: "system/etc/cron.weekly", dst: "/etc/cron.weekly"},
 	{src: "system/usr/local/bin", dst: "/usr/local/bin"},
+	// polkitd watches this folder, no reload needed
+	{src: "system/usr/share/polkit-1/rules.d", dst: "/usr/share/polkit-1/rules.d"},
 }
 
 const runsvdirDefault = "/etc/runit/runsvdir/default"
 
 type sysAction struct {
 	enable bool // ln -sfn instead of a copy
+	remove bool // rm -f a stale installed file
 	src    string
 	dst    string
 	mode   os.FileMode
@@ -117,7 +120,49 @@ func computeSystemActions(env *Env) ([]sysAction, error) {
 				note: "service not enabled", mapIdx: i})
 		}
 	}
+	// Stale files: shipped once, deleted from the repo since.
+	if hist, err := gitRaw(env.DotsDir, "log", "--pretty=format:", "--name-only", "--no-renames", "--", "system"); err == nil {
+		acts = append(acts, staleSystemActions(splitLines(hist),
+			func(p string) bool { return exists(filepath.Join(env.DotsDir, p)) },
+			func(p string) bool { fi, err := os.Lstat(p); return err == nil && fi.Mode().IsRegular() },
+			sysMaps)...)
+	}
 	return acts, nil
+}
+
+// staleSystemActions plans removal of installed files the repo once shipped
+// (path in git history) but no longer has. Pure: inTree reports whether a
+// repo-relative path exists in the working tree, isFile whether a destination
+// is a regular file (symlinks and dirs are never touched).
+// ponytail: ownership is inferred from history by path only, not content, so a
+// same-named file later installed by something else would be offered for
+// removal; the per-file confirm is the guard. Upgrade path: a state file of
+// installed files.
+func staleSystemActions(history []string, inTree, isFile func(string) bool, maps []sysMap) []sysAction {
+	var acts []sysAction
+	seen := map[string]bool{}
+	for _, p := range history {
+		if p == "" || seen[p] {
+			continue
+		}
+		seen[p] = true
+		if inTree(p) {
+			continue
+		}
+		for i, m := range maps {
+			// ponytail: stale service dirs are left alone, removing files under
+			// a running service half-removes it. Upgrade path: disable the link,
+			// then remove the dir.
+			if m.enable || !strings.HasPrefix(p, m.src+"/") {
+				continue
+			}
+			dst := filepath.Join(m.dst, strings.TrimPrefix(p, m.src+"/"))
+			if isFile(dst) {
+				acts = append(acts, sysAction{remove: true, dst: dst, note: "no longer in repo", mapIdx: i})
+			}
+		}
+	}
+	return acts
 }
 
 // computeServiceActions plans enabling the host's `service` lines: package-shipped
@@ -183,11 +228,14 @@ func renderSystemPlan(acts []sysAction) {
 	}
 	section("system files (root, copied):")
 	for _, a := range acts {
-		tag := "install"
+		tag, sty := "install", styAdd
 		if a.enable {
 			tag = "enable"
 		}
-		fmt.Println("  " + label(styAdd, tag, a.dst, a.note))
+		if a.remove {
+			tag, sty = "remove", styRemove
+		}
+		fmt.Println("  " + label(sty, tag, a.dst, a.note))
 	}
 }
 
@@ -204,6 +252,9 @@ func applySystem(acts []sysAction, yes bool) error {
 			if a.enable {
 				what = fmt.Sprintf("enable service %s?", filepath.Base(a.dst))
 			}
+			if a.remove {
+				what = fmt.Sprintf("remove %s (%s)?", a.dst, a.note)
+			}
 			ok, err := confirm(what)
 			if err != nil {
 				return err
@@ -214,7 +265,9 @@ func applySystem(acts []sysAction, yes bool) error {
 			}
 		}
 		var cmd []string
-		if a.enable {
+		if a.remove {
+			cmd = []string{"rm", "-f", "--", a.dst}
+		} else if a.enable {
 			cmd = []string{"ln", "-sfn", a.src, a.dst}
 		} else {
 			cmd = []string{"install", "-D", "-m", fmt.Sprintf("%04o", a.mode), a.src, a.dst}
@@ -222,7 +275,11 @@ func applySystem(acts []sysAction, yes bool) error {
 		if err := sudoRun(cmd); err != nil {
 			return err
 		}
-		fmt.Println("  " + label(styAdd, "installed", a.dst, ""))
+		if a.remove {
+			fmt.Println("  " + label(styRemove, "removed", a.dst, ""))
+		} else {
+			fmt.Println("  " + label(styAdd, "installed", a.dst, ""))
+		}
 		touched[a.mapIdx] = true
 	}
 	for i, m := range sysMaps {

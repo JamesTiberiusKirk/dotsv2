@@ -25,7 +25,7 @@ in
     fd yq-go zip lsof psmisc nettools openssl traceroute ethtool
     neovim vim sqlite litecli pgcli lazygit lazydocker docker-compose
     docker-buildx tig tree-sitter ueberzugpp shellcheck man-db
-    bind netcat-gnu openresolv cifs-utils btrfs-progs dosfstools mtools
+    bind netcat-gnu openresolv cifs-utils btrfs-progs compsize dosfstools mtools
     cdrtools dtc gperf ccache graphicsmagick graphviz qrencode qrcodegen
     espeak-ng libinput fblog hey httpie rclone streamlink ydotool logiops
     ddccontrol libnotify mkdocs python3Packages.mkdocs-material

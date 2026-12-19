@@ -45,7 +45,7 @@ Singleton {
     property real diskRead: 0       // bytes per second, all physical disks
     property real diskWrite: 0
     // written by the disk-usage cron job; see parseUsage
-    property var diskUsage: []      // [{ name, kb }], biggest first
+    property var diskUsage: []      // [{ name, kb, detail }], biggest first; detail is "" or one line of what is inside
     property real diskUsageAt: 0    // epoch seconds, 0 = never measured
     property real diskUsageUsed: 0  // kb used on /
     // what PowerPopout and the LCARS power page show
@@ -186,16 +186,19 @@ Singleton {
             prev: { r: r, w: w, t: nowMs }
         };
     }
-    // text of the disk-usage job's result: measured, used and row lines, tab separated
+    // text of the disk-usage job's result: measured, used, row and detail lines, tab separated
     function parseUsage(text) {
         const r = { at: 0, used: 0, rows: [] };
+        const detail = {};
         for (const l of String(text || "").split("\n")) {
             const f = l.split("\t");
             if (f[0] === "measured") r.at = Number(f[1]) || 0;
             else if (f[0] === "used") r.used = Number(f[1]) || 0;
             else if (f[0] === "row" && f.length >= 3 && Number(f[1]) > 0)
-                r.rows.push({ name: f.slice(2).join("\t"), kb: Number(f[1]) });
+                r.rows.push({ name: f.slice(2).join("\t"), kb: Number(f[1]), detail: "" });
+            else if (f[0] === "detail" && f.length >= 3) detail[f[1]] = f.slice(2).join("\t");
         }
+        for (const x of r.rows) x.detail = detail[x.name] ?? "";
         r.rows.sort((a, b) => b.kb - a.kb);
         return r;
     }

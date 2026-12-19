@@ -5,8 +5,8 @@
 # Dropped vs binstar: pacman-cache, yay-cache. nix-gc takes their place.
 { ... }:
 let
-  hourly = [ "disk-usage" "snapper" ];
-  weekly = [ "docker-cache" "go-cache" "nix-gc" ];
+  hourly = [ "disk-usage" "snapper" "go-cache" ];
+  weekly = [ "docker-cache" "nix-gc" ];
   jobFile = sched: name: {
     "cron.${sched}/job-${name}" = {
       source = ../files/jobs/job-${name};
@@ -36,6 +36,7 @@ let
   merge = f: builtins.foldl' (a: j: a // f j.s j.n) { } all;
 in
 {
+  security.polkit.extraConfig = builtins.readFile ../files/jobs/49-dots-jobs.rules;
   environment.etc = merge jobFile;
   systemd.services = merge jobUnit;
   systemd.timers = merge jobTimer;

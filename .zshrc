@@ -175,6 +175,7 @@ fi
 
 # Keep cores 0-1 free for the desktop; agents and their builds inherit this.
 [[ $OSTYPE != darwin* ]] && alias claude='taskset -c 4-15 nice -n 10 claude'
+[[ $OSTYPE != darwin* ]] && alias codex='taskset -c 4-15 nice -n 10 codex'
 
 # opencode
 export PATH=$HOME/.opencode/bin:$PATH

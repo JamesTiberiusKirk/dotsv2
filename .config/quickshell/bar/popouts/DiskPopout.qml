@@ -81,6 +81,10 @@ Popout {
     }
     Component.onCompleted: refreshAgo()
 
+    // the cron job behind the numbers: tap the "measured" line to run it now
+    readonly property var scanJob: Jobs.jobs.find(j => j.name === "disk-usage") ?? null
+    readonly property bool scanning: !!Jobs.pending["disk-usage"] || (scanJob !== null && scanJob.status === "running")
+
     function tempColor(t) { return t.c > t.max * 0.95 ? Theme.urgent : t.c > t.max * 0.8 ? Theme.warn : Theme.bright; }
 
     component Sep: Rectangle {
@@ -149,22 +153,41 @@ Popout {
         }
         Repeater {
             model: diskPopout.usageRows.length
-            MeterRow {
+            Column {
+                id: usageItem
                 required property int index
-                readonly property var u: diskPopout.usageRows[index] ?? { name: "", kb: 0 }
-                label: u.name
-                frac: Math.min(1, u.kb / Math.max(1, Sys.diskUsage[0].kb))
-                level: false
-                value: Sys.sizeText(u.kb)
-                valueWidth: 64
+                readonly property var u: diskPopout.usageRows[index] ?? { name: "", kb: 0, detail: "" }
+                width: parent.width
+                spacing: 1
+                MeterRow {
+                    label: usageItem.u.name
+                    frac: Math.min(1, usageItem.u.kb / Math.max(1, Sys.diskUsage[0].kb))
+                    level: false
+                    value: Sys.sizeText(usageItem.u.kb)
+                    valueWidth: 64
+                }
+                Text {
+                    visible: !!usageItem.u.detail
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: usageItem.u.detail ?? ""
+                    font.family: Theme.font; font.pixelSize: 10
+                    color: Theme.dim
+                }
             }
         }
         Text {
             visible: Sys.diskUsageAt > 0
             topPadding: 2
-            text: "measured " + diskPopout.ago
+            text: diskPopout.scanning ? "scanning, takes about 10 minutes"
+                : "measured " + diskPopout.ago + (diskPopout.scanJob ? " · tap to rescan" : "")
             font.family: Theme.font; font.pixelSize: 10
             color: Theme.text
+            MouseArea {
+                anchors.fill: parent
+                enabled: diskPopout.scanJob !== null && !diskPopout.scanning
+                onClicked: Jobs.runNow(diskPopout.scanJob)
+            }
         }
     }
 

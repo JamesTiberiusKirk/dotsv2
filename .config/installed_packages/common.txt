@@ -21,6 +21,7 @@ cdrtools
 cifs-utils
 cloudflared
 cmake
+compsize
 cronie
 cronie-runit
 ddccontrol

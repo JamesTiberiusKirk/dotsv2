@@ -17,7 +17,7 @@ import "../../common"
 // ---- clanker panel (click the robot cell) ----
 // omarchy's agents panel, in this bar's idiom: tab chips per
 // agent, plan line, limit meters with reset countdowns, then
-// tokens by day and by model. Hover a token row for the split.
+// tokens by model. Hover a token row for the split.
 Popout {
     id: clankerPanel
 
@@ -190,29 +190,6 @@ Popout {
             value: runRep.peak > 0 ? modelData.rssKb / runRep.peak : 0
             detail: Clanker.memText(modelData.rssKb) + "  ·  " + Math.round(modelData.cpu) + "%"
             hover: "pid " + modelData.pid + " · " + modelData.procs + " procs · " + age(modelData.ageSec)
-        }
-    }
-
-    // tokens by day, last week, today bold at the bottom
-    SectionHead {
-        visible: dayRep.count > 0
-        readonly property var hosts: clankerPanel.a ? (clankerPanel.a.hosts || []) : []
-        text: "tokens by day" + (hosts.length > 1 ? "  ·  " + hosts.join(" + ") : "")
-    }
-    Repeater {
-        id: dayRep
-        readonly property var days: clankerPanel.a ? (clankerPanel.a.recentDays || []) : []
-        readonly property real peak: days.reduce((m, d) => Math.max(m, Number(d.messageCount) || 0), 0)
-        model: days
-        TokenRow {
-            required property var modelData
-            required property int index
-            readonly property bool today: modelData.date === Clanker.todayStr()
-            label: new Date(modelData.date + "T00:00").toLocaleDateString(Qt.locale(), "ddd d")
-            bold: today
-            value: dayRep.peak > 0 ? (Number(modelData.messageCount) || 0) / dayRep.peak : 0
-            detail: Clanker.tokText(modelData.messageCount)
-            hover: today && clankerPanel.a ? clankerPanel.a.todayPrompts + " prompts · " + clankerPanel.a.todaySessions + " sessions" : ""
         }
     }
 

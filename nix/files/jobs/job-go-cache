@@ -1,4 +1,4 @@
 #!/bin/sh
-# desc: Wipe the Go build cache (~/.cache/go-build)
+# desc: Trim Go build cache entries unused for 24 hours
 export PATH=/run/current-system/sw/bin:$PATH
-exec /usr/local/bin/job go-cache runuser -u darthvader -- env HOME=/home/darthvader go clean -cache
+exec /usr/local/bin/job go-cache runuser -u darthvader -- sh -c 'cd /home/darthvader/.cache/go-build 2>/dev/null || exit 0; find . -mindepth 2 -maxdepth 2 -type f -mmin +1440 -delete'

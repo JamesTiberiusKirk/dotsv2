@@ -1,0 +1,10 @@
+// The desktop user may start the housekeeping jobs (jobs popout, run now)
+// without a password. Only the root-owned job files, only from the local
+// active session.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.policykit.exec" &&
+        subject.user == "darthvader" && subject.local && subject.active &&
+        /^\/etc\/cron\.(hourly|weekly)\/job-[a-z0-9-]+$/.test(action.lookup("program"))) {
+        return polkit.Result.YES;
+    }
+});

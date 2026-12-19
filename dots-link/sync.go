@@ -36,6 +36,7 @@ func runSync(env *Env, opts syncOpts) error {
 	// 3. Host-manifest guard: refuse if this host is gone upstream.
 	hostPath := "hosts/" + env.Host
 	var remoteEntries []string
+	localAdd := map[string]bool{} // entries only in the working tree; absent at the ref
 	if local {
 		m, err := localManifest(env)
 		if err != nil {
@@ -50,6 +51,17 @@ func runSync(env *Env, opts syncOpts) error {
 			return fmt.Errorf("host manifest missing upstream")
 		}
 		remoteEntries = parseManifestBytes(hostPath, []byte(content)).Entries()
+		// Entries added here but not pushed yet are desired too, else sync
+		// would unlink them. On any failure add nothing: an empty base would
+		// make every entry an addition and stop upstream removals pruning.
+		if mb := mergeBase(dir); mb != "" {
+			base, ok := fileAtRef(dir, mb, hostPath)
+			if m, err := localManifest(env); ok && err == nil {
+				add := dedupNotIn(localAdditions(m.Entries(), parseManifestBytes(hostPath, []byte(base)).Entries()), toSet(remoteEntries))
+				localAdd = toSet(add)
+				remoteEntries = append(remoteEntries, add...)
+			}
+		}
 	}
 
 	// 4. Merge-safety gate.
@@ -78,7 +90,7 @@ func runSync(env *Env, opts syncOpts) error {
 		return dstInfo{state: s, target: target, ours: ours, targetExists: linkTargetExists(env, e, s, target)}
 	}
 	srcRemote := func(e string) bool {
-		if local {
+		if local || localAdd[e] {
 			return exists(env.src(e))
 		}
 		return pathExistsAtRef(dir, desiredRef, e)

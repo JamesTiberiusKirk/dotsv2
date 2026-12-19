@@ -51,6 +51,11 @@
 .claude/cut-the-crap.md
 .claude/icons
 
+# Codex
+.agents/skills/planner-worker-mode
+.agents/skills/hamr-qa-loop
+.codex/AGENTS.md
+
 # agent-browser (config file only, the folder also holds saved logins)
 .agent-browser/config.json
 

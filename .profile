@@ -9,6 +9,7 @@ export PATH="$HOME/.local/bin:$PATH"
 
 export GO111MODULE=on
 export GOPATH="$HOME/go"
+export GOFLAGS=-trimpath
 export PATH=$PATH:$GOPATH/bin
 export PATH=$PATH:$GOROOT/bin
 

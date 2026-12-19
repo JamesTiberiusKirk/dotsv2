@@ -50,6 +50,11 @@
 .claude/skills/planner-worker-mode
 .claude/icons
 
+# Codex
+.agents/skills/planner-worker-mode
+.agents/skills/hamr-qa-loop
+.codex/AGENTS.md
+
 # agent-browser (config file only, the folder also holds saved logins)
 .agent-browser/config.json
 
@@ -97,12 +102,13 @@ system/etc/runit/sv/resguard
 system/etc/runit/sv/scx
 system/etc/cron.hourly/job-disk-usage
 system/etc/cron.hourly/job-snapper
+system/etc/cron.hourly/job-go-cache
 system/etc/cron.weekly/job-docker-cache
-system/etc/cron.weekly/job-go-cache
 system/etc/cron.weekly/job-logrotate
 system/etc/cron.weekly/job-pacman-cache
 system/etc/cron.weekly/job-yay-cache
 system/usr/local/bin/job
+system/usr/share/polkit-1/rules.d/49-dots-jobs.rules
 
 # services (package-shipped runit sv, enabled by dots-link)
 service cronie

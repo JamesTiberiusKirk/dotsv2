@@ -1,0 +1,3 @@
+#!/bin/sh
+# desc: Trim Go build cache entries unused for 24 hours
+exec /usr/local/bin/job go-cache runuser -u darthvader -- sh -c 'cd /home/darthvader/.cache/go-build 2>/dev/null || exit 0; find . -mindepth 2 -maxdepth 2 -type f -mmin +1440 -delete'

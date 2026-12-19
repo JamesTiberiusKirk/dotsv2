@@ -130,7 +130,11 @@ dots-link archive ~/.dots/.config/hypr
 Pull remote changes and converge the local filesystem **safely** — so you never
 pull, discover files were deleted, and end up with broken symlinks.
 
-Desired state = the **remote** manifest. `sync` diffs local FS ↔ remote, decides
+Desired state = the **remote** manifest, plus **local additions**: entries in
+the working-tree manifest but not in the manifest at the merge base of `HEAD`
+and the upstream. They are not pruned (uncommitted or unpushed lines survive); an
+entry upstream removed is in the base, so it is still pruned. No merge base or no
+base manifest: no additions, no error. `sync` diffs local FS ↔ remote, decides
 the symlink consequences *before* mutating anything, gates on git-merge safety,
 then applies the merge and the link/unlink fixups together.
 
@@ -155,6 +159,12 @@ then applies the merge and the link/unlink fixups together.
 **Prune scope:** `sync` looks for stale links only under home-root dotfiles,
 `.config/*`, and `.scripts/*`, and only ever unlinks links whose target is inside
 the repo. Nothing else is at risk.
+
+**Stale system files:** a copied file under a `sysMaps` dir is planned for
+`sudo rm -f` (per-file confirm) when all hold: its repo path is in git history
+under `system/`, it is gone from the working tree, the destination is a regular
+file (not a symlink or dir), this host has a `system/` entry, and the map is not
+an `enable` (runit sv) map. Files the repo never shipped are never touched.
 
 **Hyprland plugins:** `.config/installed_packages/hyprpm.txt` lists them, one
 `name url` per line, for every host that has `hyprpm`. `sync` compares the list
