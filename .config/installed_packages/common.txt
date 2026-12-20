@@ -3,6 +3,7 @@ act
 agent-browser-bin
 alacritty
 alsa-utils
+android-tools
 apple_hyprcursor
 awww
 bat
@@ -43,6 +44,7 @@ ex-vi-compat
 fastfetch
 fblog
 ffmpegthumbnailer
+flutter-bin
 freecad
 freerdp
 fuse2
@@ -77,6 +79,7 @@ impala
 imv
 iwd
 iwd-runit
+jdk21-openjdk
 jq
 keyd
 kservice5
