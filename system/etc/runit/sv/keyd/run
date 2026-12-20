@@ -1,2 +1,13 @@
 #!/bin/sh
+# At boot runit's udevd replaces the stage 1 one. A virtual keyboard created
+# during that swap never gets its seat tag, elogind then refuses to hand it to
+# Hyprland, and every keyboard keyd grabs goes dead. So wait for runit's udevd:
+# its pid is "run" during the swap and "udevd" after. Capped, keyd always starts.
+timeout 10 sh -c '
+  until read -r pid < /etc/runit/sv/udevd/supervise/pid &&
+        read -r comm < "/proc/$pid/comm" &&
+        [ "$comm" = udevd ] &&
+        udevadm control --ping --timeout=2
+  do sleep 0.1; done
+' 2>/dev/null || echo "udevd not ready after 10s, starting keyd anyway"
 exec keyd
