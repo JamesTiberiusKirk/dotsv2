@@ -82,6 +82,19 @@ func nixAttr(env *Env, kind nixKind) string {
 	return nixFlake(env) + "#" + env.Host
 }
 
+// path-info can reuse the flake evaluation cache on NixOS. A pending
+// system may not exist in the store yet, so fall back to its declared path.
+func nixWantedPath(env *Env, kind nixKind) (string, error) {
+	attr := nixAttr(env, kind)
+	if kind == nixOS {
+		path, err := nixOut("path-info", "--no-write-lock-file", attr)
+		if err == nil && filepath.IsAbs(path) && !strings.Contains(path, "\n") {
+			return path, nil
+		}
+	}
+	return nixOut("eval", "--raw", attr+".outPath")
+}
+
 // nixIncoming reports whether the incoming merge touches nix/.
 func nixIncoming(dir string) bool {
 	out, err := git(dir, "diff", "--name-only", "HEAD..@{u}", "--", "nix")
@@ -159,7 +172,7 @@ func nixCheck(env *Env, incoming bool) nixPlan {
 	}
 	var have []string
 	if kind == nixOS {
-		info("nix: checking %s against the running system (about 12 s) ...", env.Host)
+		info("nix: checking %s against the running system ...", env.Host)
 		cur, err := filepath.EvalSymlinks("/run/current-system")
 		if err != nil {
 			warnLine("!! nix: cannot resolve /run/current-system: %v", err)
@@ -179,7 +192,7 @@ func nixCheck(env *Env, incoming bool) nixPlan {
 			}
 		}
 	}
-	want, err := nixOut("eval", "--raw", nixAttr(env, kind)+".outPath")
+	want, err := nixWantedPath(env, kind)
 	if err != nil {
 		warnLine("!! nix: eval failed, rebuild not checked: %v", err)
 		return nixPlan{kind: kind, pending: incoming, failed: true}
