@@ -21,7 +21,7 @@ func tsynAt(ms int64) inputEvent { return tAt(ms, evSyn, synReport, 0) }
 
 var tsyn = tsynAt(0)
 
-// Panel of 1000 x 1000 units: area is x 250..750, y 420..920; the exit corner
+// Panel of 1000 x 1000 units: area is x 250..750, y 496..995; the exit corner
 // is x 940..1000, y 900..1000.
 var tlim = touchLimits{0, 1000, 0, 1000}
 
@@ -203,7 +203,7 @@ func TestTouchpadZonesLine(t *testing.T) {
 	defer setCfg(nil)
 	c, _ := loadConfig(realCfgDir(), "binstar")
 	setCfg(c)
-	if got, want := touchzonesLine(), "touchzones 0.25 0.42 0.5 0.5 0.94 0.9 0.06 0.1\n"; got != want {
+	if got, want := touchzonesLine(), "touchzones 0.25 0.4956 0.5 0.5 0.94 0.9 0.06 0.1\n"; got != want {
 		t.Errorf("touchzones: %q, want %q", got, want)
 	}
 	c, _ = loadConfig(t.TempDir(), "nohost")

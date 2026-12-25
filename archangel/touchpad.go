@@ -111,11 +111,12 @@ func appendEvent(b []byte, ev inputEvent) []byte {
 	return append(b, e[:]...)
 }
 
-// touchArea is where a touch starts to be forwarded: bottom middle, about
+// touchArea is where a touch starts to be forwarded: bottom middle, 5 px (of
+// the 1125 the panel has at scale 1.6) off the bottom edge, about
 // 150 x 95 mm. touchExitZone is the corner whose quick tap leaves the mode.
 // Fractions of the panel, origin top left.
 var (
-	touchArea     = zone{0.25, 0.42, 0.50, 0.50}
+	touchArea     = zone{0.25, 0.4956, 0.50, 0.50}
 	touchExitZone = zone{0.94, 0.90, 0.06, 0.10}
 )
 
