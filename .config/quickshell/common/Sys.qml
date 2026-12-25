@@ -483,6 +483,9 @@ Singleton {
     // even though it is enabled, which reported the sub screen as off.
     property bool subScreen: true
     property bool autoRotate: false
+    property bool touchpad: false   // bottom screen as a touchpad, set only from the daemon state
+    // ax ay aw ah (touch area) then cx cy cw ch (exit corner), fractions of eDP-2; daemon overrides
+    property var touchZones: [0.25, 0.42, 0.5, 0.5, 0.94, 0.9, 0.06, 0.1]
     function setSubScreen(on) {
         subScreen = on;
         Quickshell.execDetached(["sh", "-c", "~/go/bin/archangel mon screen " + (on ? "on" : "off")]);
@@ -490,6 +493,10 @@ Singleton {
     function setAutoRotate(on) {
         autoRotate = on;
         Quickshell.execDetached(["sh", "-c", "~/go/bin/archangel mon autorotate " + (on ? "on" : "off")]);
+    }
+    // no optimistic set: the daemon can refuse (keyboard docked), its state file is the truth
+    function setTouchpad(on) {
+        Quickshell.execDetached(["sh", "-c", "~/go/bin/archangel mon touchpad " + (on ? "on" : "off")]);
     }
 
     // ---- monitor scale ----
@@ -677,6 +684,14 @@ Singleton {
             case "kbdlevel": root.kbdBacklight = Number(f[1]) || 0; break;
             case "bottom": root.subScreen = f[1] === "on"; break;
             case "autorotate": root.autoRotate = f[1] === "on"; break;
+            case "touchpad": root.touchpad = f[1] === "on"; break;
+            case "touchzones": {
+                const z = f.slice(1).map(Number);
+                // only reassign on change, so bindings on touchZones do not re-run per state write
+                if (z.length === 8 && z.every(Number.isFinite) && z.join() !== root.touchZones.join())
+                    root.touchZones = z;
+                break;
+            }
             case "sync": root.brightnessSync = f[1] !== "off"; break;
             case "bl": devs.push({ name: f[1], pct: Number(f[2]) }); break;
             case "ext": ext.push({ name: f[1], pct: Number(f[2]) }); break;

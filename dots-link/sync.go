@@ -305,7 +305,7 @@ func buildArchangel(env *Env, dir string) {
 		return
 	}
 	if !stamp().Equal(before) {
-		fmt.Println("  " + label(styAdd, "built", "archangel", "log out and in (or restart `archangel watch`) to run the new one"))
+		fmt.Println("  " + label(styAdd, "built", "archangel", "the running one restarts itself"))
 	}
 }
 

@@ -77,6 +77,7 @@ Singleton {
             rows.push(
                 { path: "lcars " + mark(ShellState.lcars), icon: "lcars", run: () => ShellState.toggleLcars() },
                 { path: "display/sub screen " + mark(Sys.subScreen), icon: "television", run: () => Sys.setSubScreen(!Sys.subScreen) },
+                { path: "display/touchpad " + mark(Sys.touchpad), icon: "television", run: () => Sys.setTouchpad(!Sys.touchpad) },
                 { path: "display/auto-rotate " + mark(Sys.autoRotate), icon: "refresh", run: () => Sys.setAutoRotate(!Sys.autoRotate) },
                 { path: "display/brightness lock " + mark(Sys.brightnessSync), icon: "white-balance-sunny", run: () => Sys.setBrightnessSync(!Sys.brightnessSync) },
                 { path: "display/rotate/normal", icon: "arrow-up", cmd: archangel + " mon rotate normal" },

@@ -35,6 +35,10 @@ func read(path string) string {
 // at all — it is just as usable over bluetooth, and was dead there before.
 func watch() error {
 	// (main has already run migrateState and loaded the config)
+	// before the slow start below, so an install during it is noticed too
+	exe, _ := os.Executable()
+	bin, _ := stampOf(exe)
+	update := binWatch{running: bin, last: bin}
 	// Held for the life of the process: closing it releases the flock.
 	lock, err := lockSession()
 	if err != nil {
@@ -90,7 +94,11 @@ func watch() error {
 			}
 		}
 		cfgStamp = cfgFollow(cfgStamp)
+		touchpadSync()
 		publish()
+		if now, ok := stampOf(exe); update.ready(now, ok) && !reloadSelf(exe) {
+			update.running = now // it does not work: wait for the next install
+		}
 	}
 	return nil
 }
@@ -144,6 +152,10 @@ func kbdPoll(dock, kbd bool) (bool, bool) {
 		if prev := screenOverride(); prev != "" {
 			setScreenOverride("")
 			logf("dock: docked=%v, clearing override=%q", dock, prev)
+		}
+		if touchpadOn() {
+			touchpadClear()
+			logf("dock: docked=%v, leaving touchpad mode", dock)
 		}
 		logf("dock: docked=%v", dock)
 		applyDockFn(dock)
@@ -238,6 +250,9 @@ func watchSleep() {
 		out, err := cmd.StdoutPipe()
 		if err == nil {
 			err = cmd.Start()
+		}
+		if err == nil {
+			sleepMon.Store(cmd.Process)
 		}
 		if err != nil {
 			logf("sleep watch: %v", err)

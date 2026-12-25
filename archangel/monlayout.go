@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -372,7 +373,8 @@ func monSave(e monEnv) error {
 	old, _ := os.ReadFile(file)
 	// a missing or empty state file means normal, as in monRules
 	held := readOr(filepath.Join(e.run, "archangel/rotation"), "normal") != "normal" ||
-		readOr(filepath.Join(e.run, "archangel/mode"), "stacked") != "stacked"
+		readOr(filepath.Join(e.run, "archangel/mode"), "stacked") != "stacked" ||
+		touchpadAt(e.run)
 	ultra := readOr(filepath.Join(e.run, "ultrasave"), "") == "1"
 	if err := writeLayout(file, saveLayout(string(old), live, ids, ultra, held)); err != nil {
 		return err
@@ -394,6 +396,10 @@ func monScale(e monEnv, output, scale string) error {
 	live, err := liveMonitors(false)
 	if err != nil {
 		return err
+	}
+	// touchpad mode parks the bottom panel far off: its scale is not a layout fact
+	if p := e.conf().Mon.Panels; len(p) == 2 && touchpadAt(e.run) {
+		live = slices.DeleteFunc(live, func(m hyprMon) bool { return m.Name == p[1] })
 	}
 	old, _ := os.ReadFile(file)
 	content, err := scaleLayout(string(old), live, ids, output, scale)

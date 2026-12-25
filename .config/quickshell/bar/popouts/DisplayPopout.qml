@@ -523,6 +523,12 @@ Popout {
         }
         ToggleRow {
             visible: Sys.isDuo
+            label: "touchpad"
+            checked: Sys.touchpad
+            onToggled: v => Sys.setTouchpad(v)
+        }
+        ToggleRow {
+            visible: Sys.isDuo
             label: "auto-rotate"
             checked: Sys.autoRotate
             onToggled: v => Sys.setAutoRotate(v)

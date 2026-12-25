@@ -197,6 +197,15 @@ hl.device({ name = "elan9008:00-04f3:4447", output = "eDP-1" })
 hl.device({ name = "elan9009:00-04f3:4448", output = "eDP-2" })
 hl.device({ name = "elan9008:00-04f3:4447-stylus", output = "eDP-1" })
 hl.device({ name = "elan9009:00-04f3:4448-stylus", output = "eDP-2" })
+-- bottom screen in touchpad mode: the virtual device archangel/touchpad.go creates.
+-- Glass has no button, so taps click: 1 finger left, 2 right, 3 middle.
+hl.device({
+    name           = "archangel-touchpad",
+    natural_scroll = true,
+    scroll_factor  = 0.2,
+    tap_to_click   = true,
+    tap_button_map = "lrm",
+})
 
 -- Duo keyboard: keyd can't manage it (see .config/keyd/default.conf — grabbing
 -- its combined keyboard+pointer node breaks the touchpad), so capslock→ctrl is

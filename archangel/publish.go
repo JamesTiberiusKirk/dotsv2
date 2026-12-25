@@ -20,6 +20,8 @@ import (
 //	docked on|off
 //	kbdlevel 0-3
 //	bottom on|off          eDP-2 lit (mirroring counts), from the kernel
+//	touchpad on|off       bottom screen is a touchpad (touchpad.go)
+//	touchzones ax ay aw ah cx cy cw ch   touch area, then exit corner: fractions of the panel
 //	autorotate on|off
 //	sync on|off            brightness lock-together
 //	bl <device> <pct>      internal backlight, primary panel first
@@ -54,6 +56,8 @@ func publish() {
 	fmt.Fprintf(&b, "kbdlevel %d\n", lvl)
 	// the kernel's view, not Hyprland's: no fork, and it is the truth
 	fmt.Fprintf(&b, "bottom %s\n", onOff(read("/sys/class/drm/card1-eDP-2/enabled") == "enabled"))
+	fmt.Fprintf(&b, "touchpad %s\n", onOff(touchpadOn()))
+	b.WriteString(touchzonesLine())
 	fmt.Fprintf(&b, "autorotate %s\n", onOff(autoRotate()))
 	fmt.Fprintf(&b, "sync %s\n", onOff(brightnessSync()))
 	for _, dev := range []string{topBL, botBL} {

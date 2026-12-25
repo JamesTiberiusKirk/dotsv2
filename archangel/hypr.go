@@ -41,6 +41,7 @@ func screenLatched(action string) error {
 		// Without this the only way out of a latch is physically moving the
 		// keyboard, which is a poor answer to "put it back on automatic".
 		setScreenOverride("")
+		touchpadClear()
 		logf("manual: mon screen auto -> override cleared")
 		return applyMonitors()
 	}
@@ -53,6 +54,7 @@ func screenLatched(action string) error {
 	}
 	prev := screenOverride()
 	setScreenOverride(want)
+	touchpadClear() // a screen command leaves touchpad mode
 	if err := applyMonitors(); err != nil {
 		setScreenOverride(prev) // never leave a latch behind for a move that failed
 		return err

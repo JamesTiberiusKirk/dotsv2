@@ -122,6 +122,9 @@ func TestDispatchTree(t *testing.T) {
 		{"mon autorotate on", "mon autorotate|on"},
 		{"mon autorotate status", "mon autorotate|status"},
 		{"mon orientation", "mon orientation|"},
+		{"mon touchpad on", "mon touchpad|on"},
+		{"mon touchpad off", "mon touchpad|off"},
+		{"mon touchpad status", "mon touchpad|status"},
 		{"input kbd handshake", "input kbd|handshake"},
 		{"input kbd backlight 2", "input kbd|backlight 2"},
 	}
@@ -178,7 +181,7 @@ func TestDispatchNotifySet(t *testing.T) {
 			got = append(got, k)
 		}
 	}
-	want := []string{"input kbd", "mon autorotate", "mon bright", "mon input", "mon layout", "mon rotate", "mon screen"}
+	want := []string{"input kbd", "mon autorotate", "mon bright", "mon input", "mon layout", "mon rotate", "mon screen", "mon touchpad"}
 	sortStrings(got)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("notify routes %v, want %v", got, want)
