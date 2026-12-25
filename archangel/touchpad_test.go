@@ -22,7 +22,7 @@ func tsynAt(ms int64) inputEvent { return tAt(ms, evSyn, synReport, 0) }
 var tsyn = tsynAt(0)
 
 // Panel of 1000 x 1000 units: area is x 250..750, y 496..995; the exit corner
-// is x 940..1000, y 900..1000.
+// is x 760..820, y 896..996.
 var tlim = touchLimits{0, 1000, 0, 1000}
 
 func newT() *touchTrans {
@@ -172,7 +172,7 @@ func TestTouchTransFingerAlreadyDown(t *testing.T) {
 func TestTouchTransExitTap(t *testing.T) {
 	corner := func(lift int64, moveTo ...int32) bool {
 		tr := newT()
-		feedAll(tr, tev(evAbs, absMTTrackID, 5), tev(evAbs, absMTPosX, 960), tev(evAbs, absMTPosY, 950), tsynAt(1000))
+		feedAll(tr, tev(evAbs, absMTTrackID, 5), tev(evAbs, absMTPosX, 790), tev(evAbs, absMTPosY, 950), tsynAt(1000))
 		if len(moveTo) == 2 {
 			feedAll(tr, tev(evAbs, absMTPosX, moveTo[0]), tev(evAbs, absMTPosY, moveTo[1]), tsynAt(1100))
 		}
@@ -192,7 +192,7 @@ func TestTouchTransExitTap(t *testing.T) {
 	// with a forwarded finger down the corner tap does nothing
 	tr := newT()
 	feedAll(tr, tev(evAbs, absMTSlot, 0), tev(evAbs, absMTTrackID, 5), tev(evAbs, absMTPosX, 500), tev(evAbs, absMTPosY, 600), tsynAt(0))
-	feedAll(tr, tev(evAbs, absMTSlot, 1), tev(evAbs, absMTTrackID, 6), tev(evAbs, absMTPosX, 960), tev(evAbs, absMTPosY, 950), tsynAt(0))
+	feedAll(tr, tev(evAbs, absMTSlot, 1), tev(evAbs, absMTTrackID, 6), tev(evAbs, absMTPosX, 790), tev(evAbs, absMTPosY, 950), tsynAt(0))
 	feedAll(tr, tev(evAbs, absMTSlot, 1), tev(evAbs, absMTTrackID, -1), tsynAt(200))
 	if _, exit := feedAll(tr, tev(evAbs, absMTSlot, 0), tev(evAbs, absMTTrackID, -1), tsynAt(200)); exit {
 		t.Error("exit tap with a forwarded finger down")
@@ -203,7 +203,7 @@ func TestTouchpadZonesLine(t *testing.T) {
 	defer setCfg(nil)
 	c, _ := loadConfig(realCfgDir(), "binstar")
 	setCfg(c)
-	if got, want := touchzonesLine(), "touchzones 0.25 0.4956 0.5 0.5 0.94 0.9 0.06 0.1\n"; got != want {
+	if got, want := touchzonesLine(), "touchzones 0.25 0.4956 0.5 0.5 0.76 0.8956 0.06 0.1\n"; got != want {
 		t.Errorf("touchzones: %q, want %q", got, want)
 	}
 	c, _ = loadConfig(t.TempDir(), "nohost")

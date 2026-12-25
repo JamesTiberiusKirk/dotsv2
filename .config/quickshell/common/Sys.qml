@@ -485,7 +485,7 @@ Singleton {
     property bool autoRotate: false
     property bool touchpad: false   // bottom screen as a touchpad, set only from the daemon state
     // ax ay aw ah (touch area) then cx cy cw ch (exit corner), fractions of eDP-2; daemon overrides
-    property var touchZones: [0.25, 0.4956, 0.5, 0.5, 0.94, 0.9, 0.06, 0.1]
+    property var touchZones: [0.25, 0.4956, 0.5, 0.5, 0.76, 0.8956, 0.06, 0.1]
     function setSubScreen(on) {
         subScreen = on;
         Quickshell.execDetached(["sh", "-c", "~/go/bin/archangel mon screen " + (on ? "on" : "off")]);
