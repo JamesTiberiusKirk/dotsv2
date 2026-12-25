@@ -130,9 +130,10 @@ Singleton {
             }
 
         // Suspend and screens off stay unguarded: instant and harmless by accident. The rest ask.
+        // The sleep: letting go of Enter would wake the screens again (key_press_enables_dpms).
         rows.push(
             { path: "power/suspend", icon: "weather-night", cmd: "loginctl suspend" },
-            { path: "power/screens off", icon: "monitor", cmd: "~/go/bin/archangel mon dpms off" },
+            { path: "power/screens off", icon: "monitor", cmd: "sleep 1; ~/go/bin/archangel mon dpms off" },
             { path: "power/hibernate", icon: "flash", cmd: "loginctl hibernate", confirm: true },
             { path: "power/reboot", icon: "refresh", cmd: "loginctl reboot", confirm: true },
             { path: "power/power off", icon: "power", cmd: "loginctl poweroff", confirm: true },

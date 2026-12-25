@@ -97,9 +97,9 @@ hl.config({
         -- so a file write must not reload. Reload only via SUPER+SHIFT+C.
         disable_autoreload      = true,
         -- Hyprland is the only thing that wakes idle-blanked screens (hypridle has
-        -- no on-resume), and on mouse only, on purpose: keys must not wake them
+        -- no on-resume): mouse movement or any key press
         mouse_move_enables_dpms = true,
-        key_press_enables_dpms  = false,
+        key_press_enables_dpms  = true,
     },
 
     render = {
