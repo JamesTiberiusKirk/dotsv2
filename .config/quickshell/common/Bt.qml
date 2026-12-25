@@ -1,5 +1,6 @@
 pragma Singleton
 import Quickshell
+import Quickshell.Io
 import Quickshell.Bluetooth
 import QtQuick
 
@@ -101,6 +102,55 @@ Singleton {
             if (d.state !== BluetoothDeviceState.Connecting) d.connected = true;
         }
     }
+
+    // Every Battery Level characteristic each connected device exposes, as
+    // { "FF:CF:..": [16, 17] }. bluez's Battery1 (and so dev.battery) only
+    // reads the first one, which hides the second half of a ZMK split: its
+    // peripheral level rides a second Battery Service on the central.
+    // Order is GATT handle order, so the central's own level comes first.
+    property var levels: ({})
+    // Shown left half first. The central (the half the host talks to)
+    // reports first; on most splits that is the left, but the Charybdis
+    // puts the trackball half (right) in charge. ponytail: name list, add a
+    // board here if its halves read swapped.
+    readonly property var rightCentral: ["Charybdis"]
+    function levelsOf(device) {
+        const lv = levels[device?.address ?? ""] ?? [];
+        return rightCentral.includes(device?.name) ? lv.slice().reverse() : lv;
+    }
+    function parseLevels(text) {
+        const out = {};
+        for (const line of text.split("\n")) {
+            const m = line.match(/^([0-9A-F_]+)\S* ay 1 (\d+)$/);
+            if (!m) continue;
+            const addr = m[1].replace(/_/g, ":");
+            (out[addr] = out[addr] ?? []).push(parseInt(m[2]));
+        }
+        return out;
+    }
+    Process {
+        id: levelProc
+        // ReadValue is a real radio read, not bluez's cache, so the second
+        // level is live. Disconnected devices have no GATT objects exported.
+        command: ["sh", "-c",
+            "busctl tree org.bluez --list 2>/dev/null | grep -E '/dev_[0-9A-F_]+/service[0-9a-f]+/char[0-9a-f]+$' |" +
+            " while read c; do busctl get-property org.bluez $c org.bluez.GattCharacteristic1 UUID 2>/dev/null | grep -q 2a19 || continue;" +
+            " v=$(busctl call org.bluez $c org.bluez.GattCharacteristic1 ReadValue 'a{sv}' 0 2>/dev/null) || continue;" +
+            " echo \"${c#*dev_} $v\"; done"]
+        stdout: StdioCollector {
+            onStreamFinished: root.levels = root.parseLevels(text)
+        }
+    }
+    Timer {
+        interval: 60000; repeat: true; triggeredOnStart: true
+        running: root.anyConnected
+        onTriggered: levelProc.running = true
+        onRunningChanged: if (!running) root.levels = ({})
+    }
+    // Re-read soon after something connects rather than up to a minute late;
+    // the services take a moment to resolve after the link comes up.
+    onConnectedDevicesChanged: levelKick.restart()
+    Timer { id: levelKick; interval: 4000; onTriggered: if (root.anyConnected) levelProc.running = true }
 
     // bluez hands out freedesktop icon names, which map onto the nerd font's
     // device set closely enough to skip a lookup table per model
