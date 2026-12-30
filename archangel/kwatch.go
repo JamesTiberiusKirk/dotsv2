@@ -188,8 +188,8 @@ func kwatch(e monEnv) {
 		// them, and nothing the kernel says matters until they are back.
 		if off {
 			// Unless the record is stale: something woke the screens without
-			// `dpms on` running (Hyprland wakes them itself on input, and
-			// hypridle's on-resume can fail). A stale record mutes hotplug
+			// `dpms on` running (Hyprland wakes them itself on mouse
+			// input; hypridle has no on-resume). A stale record mutes hotplug
 			// and this check for good, so once the kernel has had every wanted
 			// screen lit for two ticks running, the kernel wins.
 			if !allLit(kernelCheck(e, want, false), want) {
@@ -199,6 +199,7 @@ func kwatch(e monEnv) {
 			} else if time.Since(litSince) >= 2*kTick {
 				os.Remove(runtimePath(dpmsRecord))
 				logf("kcheck: record said off but the kernel has had every screen on for %s: record dropped", 2*kTick)
+				monSettleApplyUnless(e, "archangel watch wake", screensOff)
 				litSince = time.Time{}
 			}
 			continue

@@ -498,6 +498,7 @@ func (s *extServer) handle(c net.Conn) {
 				s.reqs <- extReq{refresh: true}
 			case "publish":
 				kTouch() // a CLI just changed screens (screen, layout): let it land
+				touchpadSync()
 				publish()
 			}
 			continue

@@ -96,8 +96,8 @@ hl.config({
         -- rewrites colors.lua (required by hyprland.lua) and applies it with eval,
         -- so a file write must not reload. Reload only via SUPER+SHIFT+C.
         disable_autoreload      = true,
-        -- wake screens on input ourselves: hypridle's on-resume never fires if an
-        -- inhibitor toggled while idled (it recreates its notification objects)
+        -- Hyprland is the only thing that wakes idle-blanked screens (hypridle has
+        -- no on-resume): mouse movement or any key press
         mouse_move_enables_dpms = true,
         key_press_enables_dpms  = true,
     },
@@ -174,6 +174,9 @@ hl.config({
 -- so all device tweaks live here regardless of which machine they apply to.
 hl.device({ name = "logitech-g203-prodigy-gaming-mouse", sensitivity = -1 })
 hl.device({ name = "tpps/2-ibm-trackpoint",              sensitivity = -0.4 })
+-- speed lives in the mouse (onboard profile, 600 to 1200 dpi), so no curve on top of it
+hl.device({ name = "logitech-g502-x-plus-1",             accel_profile = "flat", sensitivity = 0 })
+hl.device({ name = "logitech-usb-receiver",              accel_profile = "flat", sensitivity = 0 }) -- same G502, as deathstar names it
 hl.device({
     name                 = "dell081c:00-044e:121f-touchpad",
     natural_scroll       = true,
@@ -194,6 +197,15 @@ hl.device({ name = "elan9008:00-04f3:4447", output = "eDP-1" })
 hl.device({ name = "elan9009:00-04f3:4448", output = "eDP-2" })
 hl.device({ name = "elan9008:00-04f3:4447-stylus", output = "eDP-1" })
 hl.device({ name = "elan9009:00-04f3:4448-stylus", output = "eDP-2" })
+-- bottom screen in touchpad mode: the virtual device archangel/touchpad.go creates.
+-- Glass has no button, so taps click: 1 finger left, 2 right, 3 middle.
+hl.device({
+    name           = "archangel-touchpad",
+    natural_scroll = true,
+    scroll_factor  = 0.2,
+    tap_to_click   = true,
+    tap_button_map = "lrm",
+})
 
 -- Duo keyboard: keyd can't manage it (see .config/keyd/default.conf — grabbing
 -- its combined keyboard+pointer node breaks the touchpad), so capslock→ctrl is
@@ -342,7 +354,7 @@ hl.on("hyprland.start", function()
     -- first: load plugins + reload config so glass rules exist before bars spawn
     hl.exec_cmd("~/.config/hypr/scripts/load-plugins.sh")
     hl.exec_cmd("qs -n") -- owns bar + notifications + launcher (see .config/quickshell)
-    hl.exec_cmd("owncloud")
+    hl.exec_cmd("opencloud")
     hl.exec_cmd("hyprland-autoname-workspaces")
     hl.exec_cmd("~/go/bin/archangel watch") -- host daemon (repo: archangel/): brightness, hotplug (re-apply layout + wallpaper), and the Duo's hardware on binstar. Hyprland's PATH has no ~/go/bin
     hl.exec_cmd("~/go/bin/archangel mon apply --settle") -- waits for the connected set to hold still; works without the daemon

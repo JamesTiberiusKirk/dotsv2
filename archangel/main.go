@@ -47,6 +47,7 @@ var routes = map[string]*route{
 	"mon rotate":      {fn: func(a []string) error { return rotateCmd(at(a, 0)) }, notify: true},
 	"mon autorotate":  {fn: func(a []string) error { return autoRotateCmd(at(a, 0)) }, notify: true},
 	"mon orientation": {fn: func(a []string) error { return orientationCmd() }},
+	"mon touchpad":    {fn: func(a []string) error { return touchpadCmd(at(a, 0)) }, notify: true},
 	"input kbd":       {fn: func(a []string) error { return kbdCmd(at(a, 0), at(a, 1)) }, notify: true, input: true},
 }
 
@@ -191,6 +192,8 @@ Zenbook Duo panels (hosts with mon.panels)
   mon rotate auto|normal|left-up|right-up|bottom-up
   mon autorotate on|off|status   follow the accelerometer (needs mon.autorotate in the config)
   mon orientation                accelerometer + hinge angles + detected orientation
+  mon touchpad on|off|toggle|status
+                                 bottom screen becomes a touchpad only (no screen, no keyboard on it)
 
 input (hosts with the input section)
   input kbd handshake            enable the keyboard's Fn layer

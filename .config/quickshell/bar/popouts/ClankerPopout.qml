@@ -17,7 +17,7 @@ import "../../common"
 // ---- clanker panel (click the robot cell) ----
 // omarchy's agents panel, in this bar's idiom: tab chips per
 // agent, plan line, limit meters with reset countdowns, then
-// tokens by day and by model. Hover a token row for the split.
+// tokens by model. Hover a token row for the split.
 Popout {
     id: clankerPanel
 
@@ -160,26 +160,36 @@ Popout {
         hover: b ? b.spent.toFixed(2) + " of " + b.funded.toFixed(2) + " spent" : ""
     }
 
-    // tokens by day, last week, today bold at the bottom
+    // Clanker polls the sessions only while this is open (see Clanker.procDetail)
+    property bool held: false
+    function hold(want) {
+        if (want === held) return;
+        held = want;
+        Clanker.procDetail += want ? 1 : -1;
+    }
+    onOpenChanged: hold(open)
+    Component.onDestruction: hold(false)
+
+    // live sessions of the selected agent, heaviest RAM first (the script sorts)
     SectionHead {
-        visible: dayRep.count > 0
-        readonly property var hosts: clankerPanel.a ? (clankerPanel.a.hosts || []) : []
-        text: "tokens by day" + (hosts.length > 1 ? "  ·  " + hosts.join(" + ") : "")
+        visible: runRep.count > 0
+        text: "running now  ·  " + runRep.count + "  ·  " + Clanker.memText(runRep.totalKb)
     }
     Repeater {
-        id: dayRep
-        readonly property var days: clankerPanel.a ? (clankerPanel.a.recentDays || []) : []
-        readonly property real peak: days.reduce((m, d) => Math.max(m, Number(d.messageCount) || 0), 0)
-        model: days
+        id: runRep
+        readonly property var rows: Clanker.sessions.filter(s => clankerPanel.a && s.agent === clankerPanel.a.id)
+        readonly property real totalKb: rows.reduce((t, s) => t + s.rssKb, 0)
+        readonly property real peak: rows.reduce((m, s) => Math.max(m, s.rssKb), 0)
+        model: rows
         TokenRow {
             required property var modelData
-            required property int index
-            readonly property bool today: modelData.date === Clanker.todayStr()
-            label: new Date(modelData.date + "T00:00").toLocaleDateString(Qt.locale(), "ddd d")
-            bold: today
-            value: dayRep.peak > 0 ? (Number(modelData.messageCount) || 0) / dayRep.peak : 0
-            detail: Clanker.tokText(modelData.messageCount)
-            hover: today && clankerPanel.a ? clankerPanel.a.todayPrompts + " prompts · " + clankerPanel.a.todaySessions + " sessions" : ""
+            function age(s) {
+                return s < 3600 ? Math.floor(s / 60) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : Math.floor(s / 86400) + "d";
+            }
+            label: modelData.dir
+            value: runRep.peak > 0 ? modelData.rssKb / runRep.peak : 0
+            detail: Clanker.memText(modelData.rssKb) + "  ·  " + Math.round(modelData.cpu) + "%"
+            hover: "pid " + modelData.pid + " · " + modelData.procs + " procs · " + age(modelData.ageSec)
         }
     }
 

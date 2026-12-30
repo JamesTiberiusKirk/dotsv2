@@ -70,7 +70,8 @@ gen() {
         printf '}\n'
         if [ ! -e "$AWAKE" ]; then
             [ "$lock_on" = 1 ] && printf 'listener {\n    timeout = %s\n    on-timeout = loginctl lock-session\n}\n' $((lock * 60))
-            [ "$screen_on" = 1 ] && printf 'listener {\n    timeout = %s\n    on-timeout = ~/go/bin/archangel mon dpms off\n    on-resume = ~/go/bin/archangel mon dpms on\n}\n' $((screen * 60))
+            # no on-resume: it fires on any key, and only the mouse may wake the screens
+            [ "$screen_on" = 1 ] && printf 'listener {\n    timeout = %s\n    on-timeout = ~/go/bin/archangel mon dpms off\n}\n' $((screen * 60))
             [ "$suspend_on" = 1 ] && printf 'listener {\n    timeout = %s\n    on-timeout = loginctl suspend\n}\n' $((suspend * 60))
         fi
     } >"$CONF"

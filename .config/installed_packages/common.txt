@@ -3,6 +3,7 @@ act
 agent-browser-bin
 alacritty
 alsa-utils
+android-tools
 apple_hyprcursor
 awww
 bat
@@ -21,6 +22,7 @@ cdrtools
 cifs-utils
 cloudflared
 cmake
+compsize
 cronie
 cronie-runit
 ddccontrol
@@ -39,8 +41,12 @@ edk2-ovmf
 elogind-runit
 evtest
 ex-vi-compat
+fastfetch
 fblog
+ffmpegthumbnailer
+flutter-bin
 freecad
+freerdp
 fuse2
 fzf
 git
@@ -73,6 +79,7 @@ impala
 imv
 iwd
 iwd-runit
+jdk21-openjdk
 jq
 keyd
 kservice5
@@ -153,6 +160,7 @@ raw-thumbnailer
 raylib
 rclone
 reflector
+remmina
 ripgrep
 r-quick-share-bin
 rsync

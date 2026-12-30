@@ -20,6 +20,7 @@ ShellRoot {
     Launcher {}
     Osd {}
     Submap {}
+    Touchpad {}
     Picker {}
     RegionPicker {}
     Info {}

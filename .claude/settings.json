@@ -120,7 +120,7 @@
   "effortLevel": "medium",
   "modelSettings": {
     "claude-fable-5-2": {
-      "effortLevel": "high"
+      "effortLevel": "medium"
     }
   },
   "advisorModel": "opus",

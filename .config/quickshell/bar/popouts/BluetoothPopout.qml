@@ -99,17 +99,22 @@ Popout {
                 Text {
                     readonly property bool pods:
                         Bt.isPods(btRow.dev) && Pods.hasBattery
-                    visible: pods || btRow.dev.batteryAvailable
+                    // a split keyboard reports one level per half
+                    readonly property var lv: Bt.levelsOf(btRow.dev)
+                    readonly property bool multi: lv.length > 1
+                    visible: pods || multi || btRow.dev.batteryAvailable
                     // Each pod carries its own colour, so the
                     // markup sets them and `color` is only the
                     // single-value bluez case.
                     textFormat: Text.StyledText
                     text: pods
                         ? Pods.batteryMarkup(Theme.text, Theme.dim, Theme.warn, Theme.urgent)
+                        : multi ? lv.map(l => l + "%").join(" ")
                         : Math.round(btRow.dev.battery * 100) + "%"
                     font.family: Theme.font; font.pixelSize: 11
-                    color: btRow.dev.battery <= 0.2 ? Theme.urgent
-                         : btRow.dev.battery <= 0.35 ? Theme.warn
+                    readonly property real low: multi ? Math.min(...lv) / 100 : btRow.dev.battery
+                    color: low <= 0.2 ? Theme.urgent
+                         : low <= 0.35 ? Theme.warn
                          : Theme.dim
                 }
                 Text {

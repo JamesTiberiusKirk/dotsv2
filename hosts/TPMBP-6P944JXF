@@ -23,6 +23,14 @@
 .claude/statusline-usage.sh
 .claude/settings.json
 .claude/CLAUDE.md
+.claude/skills/change-size
+.claude/skills/delete-comments
+.claude/skills/planner-worker-mode
+
+# Codex
+.agents/skills/planner-worker-mode
+.agents/skills/hamr-qa-loop
+.codex/AGENTS.md
 
 # config
 .config/aerospace

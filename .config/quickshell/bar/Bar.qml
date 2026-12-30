@@ -132,7 +132,7 @@ Variants {
             // itself at runtime only bought races — popouts unregistering as a
             // bar died left the menu's rows gone until the shell restarted.
             readonly property var popouts: [trayPopout, calendarPopout, displayPopout, powerPopout,
-                tailscalePopout, bluetoothPopout, audioPopout, networkPopout, resourcePopout,
+                tailscalePopout, bluetoothPopout, audioPopout, networkPopout, cpuPopout, memoryPopout, diskPopout,
                 clankerPopout, servicesPopout, jobsPopout, ccGrid, ccSys]
 
             // Is that popout showing? For a cell that lights up while its own
@@ -496,19 +496,19 @@ Variants {
                 // services + system stats (the old inline waybar modules)
                 MouseArea {
                     id: svcWrap
-                    // Hidden when none of its cells is on the bar (docker/vms, system, any agent) and
+                    // Hidden when none of its cells is on the bar (docker/vms, cpu/memory/disk, any agent) and
                     // nothing of the sys group is folded (its control center cell lives here).
                     // Asks the state, not the cells: a child's visible follows its parent's.
-                    visible: ShellState.inBar("docker") || ShellState.inBar("vms") || ShellState.inBar("system") || ShellState.inBar("jobs")
+                    visible: ShellState.inBar("docker") || ShellState.inBar("vms") || ShellState.inBar("cpu") || ShellState.inBar("memory")
+                        || ShellState.inBar("disk") || ShellState.inBar("jobs")
                         || ShellState.inBarPanel("clanker") || ShellState.anyInCC("sys")
 
                     // implicit, not width/height: GridLayout sizes children by these
                     implicitWidth: svcIsland.implicitWidth
                     implicitHeight: svcIsland.implicitHeight
 
-                    // Three things share this island, each with its own
-                    // popout: docker, the VMs, and the machine itself. One
-                    // click used to open a single list of all of it.
+                    // Docker, the VMs, cpu, memory and disk share this island, each with
+                    // its own popout. One click used to open a single list of all of it.
 
                     Island {
                         id: svcIsland
@@ -538,26 +538,39 @@ Variants {
                             MouseArea { anchors.fill: parent; onClicked: panel.toggleServices("vms") }
                             FoldArea { name: "vms" }
                         }
-                        // cpu / mem / disk are one target: they are the same
-                        // machine, and the popout shows the lot
-                        Item {
-                            id: sysCells
-                            visible: ShellState.inBar("system")
-                            implicitWidth: sysRow.width
-                            implicitHeight: sysRow.height
-                            Layout.alignment: Qt.AlignCenter
-                            // the MouseArea is a sibling of the Grid, not a child:
-                            // a positioner lays out every child it has, MouseArea included
-                            Grid {
-                                id: sysRow
-                                flow: panel.vertical ? Grid.TopToBottom : Grid.LeftToRight
-                                columns: panel.vertical ? 1 : Math.max(1, sysRow.visibleChildren.length)
-                                Cell { icon: "cpu-64-bit"; text: Math.round(Sys.cpu * 100) + "%"; vform: "stack" }
-                                Cell { visible: Sys.memText !== ""; icon: "memory"; text: panel.vertical ? Sys.memText.split("/")[0] : Sys.memText; vform: "stack" }
-                                Cell { visible: Sys.diskFree !== ""; icon: "harddisk"; text: Sys.diskFree; vform: "stack" }
-                            }
-                            MouseArea { anchors.fill: parent; onClicked: panel.toggle("system") }
-                            FoldArea { name: "system" }
+                        // cpu, memory and disk are separate cells: each opens its own popout and
+                        // pins on its own. Red only when critical, like the agent cells.
+                        Cell {
+                            id: cpuCell
+                            visible: ShellState.inBar("cpu")
+                            icon: "cpu-64-bit"
+                            // padded so the cell does not change width between 9% and 10%;
+                            // not on a vertical bar, where the label is centred and the cell is fixed
+                            text: String(Math.round(Sys.cpu * 100)).padStart(panel.vertical ? 0 : 2, " ") + "%"
+                            vform: "stack"
+                            color: Sys.cpu >= 0.9 ? Theme.urgent : Theme.text
+                            MouseArea { anchors.fill: parent; onClicked: panel.toggle("cpu") }
+                            FoldArea { name: "cpu" }
+                        }
+                        Cell {
+                            id: memCell
+                            visible: ShellState.inBar("memory") && Sys.memText !== ""
+                            icon: "memory"
+                            text: panel.vertical ? Sys.memText.split("/")[0] : Sys.memText
+                            vform: "stack"
+                            color: Sys.memUsed >= 0.9 ? Theme.urgent : Theme.text
+                            MouseArea { anchors.fill: parent; onClicked: panel.toggle("memory") }
+                            FoldArea { name: "memory" }
+                        }
+                        Cell {
+                            id: diskCell
+                            visible: ShellState.inBar("disk") && Sys.diskFree !== ""
+                            icon: "harddisk"
+                            text: Sys.diskFree
+                            vform: "stack"
+                            color: Sys.diskUsed >= 0.9 ? Theme.urgent : Theme.text
+                            MouseArea { anchors.fill: parent; onClicked: panel.toggle("disk") }
+                            FoldArea { name: "disk" }
                         }
                         // cron jobs: count, red with the fail count when any failed, icon pulses while one runs
                         Cell {
@@ -1177,7 +1190,9 @@ Variants {
                 BluetoothPopout { id: bluetoothPopout; bar: panel; cell: btCell }
                 AudioPopout { id: audioPopout; bar: panel; cell: volCell }
                 NetworkPopout { id: networkPopout; bar: panel; cell: netCell }
-                ResourcePopout { id: resourcePopout; bar: panel; cell: sysCells }
+                CpuPopout { id: cpuPopout; bar: panel; cell: cpuCell }
+                MemoryPopout { id: memoryPopout; bar: panel; cell: memCell }
+                DiskPopout { id: diskPopout; bar: panel; cell: diskCell }
                 // cell is set when an agent's cell is clicked or the menu opens it (anchorClanker)
                 ClankerPopout { id: clankerPopout; bar: panel }
                 // no cell binding: toggleServices points it at the docker or the vms cell

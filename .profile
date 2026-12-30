@@ -9,6 +9,7 @@ export PATH="$HOME/.local/bin:$PATH"
 
 export GO111MODULE=on
 export GOPATH="$HOME/go"
+export GOFLAGS=-trimpath
 export PATH=$PATH:$GOPATH/bin
 export PATH=$PATH:$GOROOT/bin
 
@@ -17,13 +18,16 @@ export PATH=$PATH:$GOROOT/bin
 # and a key file but no agent, builds like wezterm-git fail to authenticate
 export CARGO_NET_GIT_FETCH_WITH_CLI=true
 
-export JAVA_HOME=/usr/lib/jvm/default
-export PATH=$PATH:$JAVA_HOME/bin
-export ANDROID_HOME=/opt/android-sdk
+# Arch path only: on NixOS it does not exist and gradle refuses an invalid JAVA_HOME
+if [ -d /usr/lib/jvm/default ]; then
+  export JAVA_HOME=/usr/lib/jvm/default
+  export PATH=$PATH:$JAVA_HOME/bin
+fi
+export ANDROID_HOME=$HOME/Android/Sdk
 export PATH=$PATH:$ANDROID_HOME/emulator
 export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
 export PATH="$PATH:$HOME/.pub-cache/bin"
-export ANDROID_SDK_ROOT=/opt/android-sdk
+export ANDROID_SDK_ROOT=$ANDROID_HOME
 export PATH="$ANDROID_SDK_ROOT/emulator:$ANDROID_SDK_ROOT/platform-tools:$HOME/.pub-cache/bin:$PATH"
 # export GITHUB_AUTH=$(gh auth token)
 
@@ -160,7 +164,7 @@ if [[ $(uname) = "Darwin" ]]; then
 	export PATH="/Applications/WezTerm.app/Contents/MacOS:$PATH"
 fi
 if [[ $(uname) = "Linux" ]]; then
-	export XDG_DATA_DIRS=/usr/share:/usr/local/share
+	[ -e /etc/NIXOS ] || export XDG_DATA_DIRS=/usr/share:/usr/local/share
 	yay() {
 		local args=("$@")
 		local packages_file="$HOME/.config/installed_packages/common.txt"

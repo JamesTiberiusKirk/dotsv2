@@ -91,7 +91,7 @@ prepend_mirrors() {
 }
 prepend_mirrors /etc/pacman.d
 basestrap /mnt base base-devel runit dbus-runit elogind-runit linux linux-firmware $UCODE \
-  btrfs-progs networkmanager networkmanager-runit git openssh limine
+  btrfs-progs compsize networkmanager networkmanager-runit git openssh limine
 sed -i 's/^#ParallelDownloads/ParallelDownloads/' /mnt/etc/pacman.conf
 prepend_mirrors /mnt/etc/pacman.d
 fstabgen -U /mnt >> /mnt/etc/fstab

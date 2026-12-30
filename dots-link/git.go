@@ -89,6 +89,15 @@ func upstreamRef(dir string) string {
 	return ref
 }
 
+// mergeBase returns the merge base of HEAD and the upstream, or "" on failure.
+func mergeBase(dir string) string {
+	out, err := git(dir, "merge-base", "HEAD", "@{u}")
+	if err != nil {
+		return ""
+	}
+	return out
+}
+
 // analyzeMerge classifies what pulling the upstream would do, without mutating.
 // For an incoming merge it also checks whether dirty tracked files would block
 // it; blockers lists those paths when the status is mergeDirty.

@@ -36,6 +36,7 @@ func runSync(env *Env, opts syncOpts) error {
 	// 3. Host-manifest guard: refuse if this host is gone upstream.
 	hostPath := "hosts/" + env.Host
 	var remoteEntries []string
+	localAdd := map[string]bool{} // entries only in the working tree; absent at the ref
 	if local {
 		m, err := localManifest(env)
 		if err != nil {
@@ -50,6 +51,17 @@ func runSync(env *Env, opts syncOpts) error {
 			return fmt.Errorf("host manifest missing upstream")
 		}
 		remoteEntries = parseManifestBytes(hostPath, []byte(content)).Entries()
+		// Entries added here but not pushed yet are desired too, else sync
+		// would unlink them. On any failure add nothing: an empty base would
+		// make every entry an addition and stop upstream removals pruning.
+		if mb := mergeBase(dir); mb != "" {
+			base, ok := fileAtRef(dir, mb, hostPath)
+			if m, err := localManifest(env); ok && err == nil {
+				add := dedupNotIn(localAdditions(m.Entries(), parseManifestBytes(hostPath, []byte(base)).Entries()), toSet(remoteEntries))
+				localAdd = toSet(add)
+				remoteEntries = append(remoteEntries, add...)
+			}
+		}
 	}
 
 	// 4. Merge-safety gate.
@@ -78,7 +90,7 @@ func runSync(env *Env, opts syncOpts) error {
 		return dstInfo{state: s, target: target, ours: ours, targetExists: linkTargetExists(env, e, s, target)}
 	}
 	srcRemote := func(e string) bool {
-		if local {
+		if local || localAdd[e] {
 			return exists(env.src(e))
 		}
 		return pathExistsAtRef(dir, desiredRef, e)
@@ -113,6 +125,7 @@ func runSync(env *Env, opts syncOpts) error {
 	renderPkgPlan(work)
 	plugs := missingPlugins(dir)
 	renderPlugPlan(plugs)
+	nixp := nixCheck(env, (st == mergeFastForward || st == mergeClean) && nixIncoming(dir))
 
 	// dots-link is changing upstream: this binary must not apply a plan its own
 	// new code would compute differently. Merge + rebuild, then stop.
@@ -122,7 +135,7 @@ func runSync(env *Env, opts syncOpts) error {
 		info("nothing in $HOME is touched; re-run `dots-link sync` with the new binary to apply the plan above")
 	}
 
-	if len(acts) == 0 && len(sysActs) == 0 && len(svcActs) == 0 && work.empty() && len(plugs) == 0 && st != mergeFastForward && st != mergeClean {
+	if len(acts) == 0 && len(sysActs) == 0 && len(svcActs) == 0 && work.empty() && len(plugs) == 0 && !nixp.pending && st != mergeFastForward && st != mergeClean {
 		info("nothing to do")
 		return nil
 	}
@@ -150,10 +163,10 @@ func runSync(env *Env, opts syncOpts) error {
 	}
 
 	// 9. Execute: unlink → merge → link/adopt → system files → packages → services.
-	return applySync(env, dir, st, acts, work, opts.yes, self)
+	return applySync(env, dir, st, acts, work, nixp, opts.yes, self)
 }
 
-func applySync(env *Env, dir string, st mergeStatus, acts []action, work pkgWork, yes, self bool) error {
+func applySync(env *Env, dir string, st mergeStatus, acts []action, work pkgWork, nixp nixPlan, yes, self bool) error {
 	// Self-update: merge (brings in the new code, dotfiles and all), rebuild,
 	// stop. Before the unlinks — exiting after those would leave $HOME half
 	// converged; here the whole plan simply waits for the next run.
@@ -253,8 +266,14 @@ func applySync(env *Env, dir string, st mergeStatus, acts []action, work pkgWork
 		return err
 	}
 
+	nixFailed := applyNix(env, nixp, yes)
+
 	buildArchangel(env, dir)
 
+	if nixFailed {
+		warnLine("!! sync finished, but the nix step failed or was not checked")
+		return errNix
+	}
 	fmt.Println(styOK.Render("✓ sync complete"))
 	return nil
 }
@@ -286,7 +305,7 @@ func buildArchangel(env *Env, dir string) {
 		return
 	}
 	if !stamp().Equal(before) {
-		fmt.Println("  " + label(styAdd, "built", "archangel", "log out and in (or restart `archangel watch`) to run the new one"))
+		fmt.Println("  " + label(styAdd, "built", "archangel", "the running one restarts itself"))
 	}
 }
 

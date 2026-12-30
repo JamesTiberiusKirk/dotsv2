@@ -2,7 +2,7 @@
 """Print the agent records the bar shows, as one JSON array.
 
 Local records come from ~/.local/state/agents/usage/. If a sync dir exists
-(~/Documents/agent-usage, owncloud), every other host's snapshot there is
+(~/Documents/agent-usage, opencloud), every other host's snapshot there is
 merged in: tokens by day and by model, today's prompt/session counts, and
 active days are summed; limits and plan stay local (they are per account,
 the same number on every machine). Agents only ever run on another host

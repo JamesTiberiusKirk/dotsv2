@@ -102,17 +102,30 @@ Scope {
     Binding { target: Sys; property: "lcarsPowerPanel"; value: root._wPower; when: root._wPower }   // top-cpu list + charge limit re-read
     Binding { target: Sys; property: "lcarsNetPanel"; value: root._wNet; when: root._wNet }         // wifi scan + ip probe
     Binding { target: Audio; property: "lcarsPanel"; value: root._wAudio; when: root._wAudio }      // pactl availability probe
-    // docker stats counter: change it only on a real edge, so destroy cannot double-decrement
+    // counters: change them only on a real edge, so destroy cannot double-decrement
     property bool _statsHeld: false
     function _syncStats(want) {
         if (want === _statsHeld) return;
         _statsHeld = want;
         Sys.statsWanted += want ? 1 : -1;
     }
-    on_WStorageChanged: _syncStats(_wStorage)
+    property bool _hwHeld: false
+    function _syncHw(want) {
+        if (want === _hwHeld) return;
+        _hwHeld = want;
+        Sys.sensorsWanted += want ? 1 : -1;
+    }
+    property bool _storeHeld: false
+    function _syncStore(want) {
+        if (want === _storeHeld) return;
+        _storeHeld = want;
+        Sys.storageWanted += want ? 1 : -1;
+    }
+    on_WStorageChanged: { _syncStats(_wStorage); _syncStore(_wStorage); }
+    on_WHwChanged: _syncHw(_wHw)
     // a pending keep-or-revert needs nothing here: its dead-man is a detached process (Cmds.js)
     Component.onDestruction: {
-        _syncStats(false);
+        _syncStats(false); _syncHw(false); _syncStore(false);
         // a Binding on a singleton does not restore on destroy
         Sys.lcarsPanel = false; Sys.lcarsPowerPanel = false; Sys.lcarsNetPanel = false; Audio.lcarsPanel = false;
     }
@@ -125,49 +138,14 @@ Scope {
     readonly property real batteryHealth: dev && dev.healthSupported ? dev.healthPercentage : -1
     readonly property string memText: Sys.memText
     readonly property string swapText: Sys.swapText
-    property var temps: []
-    property var fans: []
+    // sensors are polled by Sys while HARDWARE is shown; the console prints them upper case
+    readonly property var temps: Sys.temps.map(t => ({ name: t.name.toUpperCase(), c: t.c, max: t.max }))
+    readonly property var fans: Sys.fans.map(f => ({ name: f.name.toUpperCase(), rpm: f.rpm }))
     readonly property var brightRows: Sys.brightnessRows.map(r => ({
         name: r.name, label: String(r.label).toUpperCase(), off: r.off,
         pct: Sys.brightnessPct[r.name] ?? r.pct }))
     function setBrightnessDev(name, v) { Sys.setBrightness(name, Math.max(1, Math.round(v * 100))); }
 
-    // sensors -j, every 4s while HARDWARE is shown
-    Process {
-        id: sensProc
-        command: ["sh", "-c", "sensors -j 2>/dev/null"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let j;
-                try { j = JSON.parse(text); } catch (e) { return; }
-                const t = [], f = [];
-                for (const chip in j) {
-                    const base = chip.split("-")[0];
-                    if (/^(ucsi|BAT)/.test(base)) continue;
-                    for (const lab in j[chip]) {
-                        const o = j[chip][lab];
-                        if (typeof o !== "object") continue;
-                        let temp = null, max = 100, rpm = null;
-                        for (const k in o) {
-                            if (/^temp\d+_input$/.test(k)) temp = o[k];
-                            else if (/^temp\d+_max$/.test(k) && o[k] > 0 && o[k] < 200) max = o[k];
-                            else if (/^fan\d+_input$/.test(k)) rpm = o[k];
-                        }
-                        if (rpm !== null) { f.push({ name: lab.replace(/_/g, " ").toUpperCase(), rpm: Math.round(rpm) }); continue; }
-                        if (temp === null) continue;
-                        if (base === "coretemp" && lab !== "Package id 0") continue;
-                        if (base === "nvme" && lab !== "Composite") continue;
-                        const name = base === "coretemp" ? "CPU PACKAGE" : base === "nvme" ? "SSD"
-                            : base === "iwlwifi_1" || base.indexOf("iwlwifi") === 0 ? "WIFI"
-                            : (base + " " + lab).toUpperCase().replace(/_/g, " ");
-                        t.push({ name: name, c: temp, max: max });
-                    }
-                }
-                root.temps = t;
-                root.fans = f;
-            }
-        }
-    }
     // peripheral batteries: UPower devices that are not the laptop battery or mains
     readonly property var peripherals: (UPower.devices?.values ?? [])
         .filter(d => d.isPresent && !d.isLaptopBattery && d.type !== UPowerDeviceType.LinePower)
@@ -176,11 +154,6 @@ Scope {
             pct: Math.round(d.percentage > 1 ? d.percentage : d.percentage * 100),
             status: d.state === UPowerDeviceState.Charging ? "CHARGING" : d.state === UPowerDeviceState.Discharging ? "DISCHARGING"
                 : d.state === UPowerDeviceState.FullyCharged ? "FULL" : "" }))
-    Timer {
-        interval: 4000; repeat: true; triggeredOnStart: true; running: root._wHw
-        onTriggered: sensProc.running = true
-    }
-
     // ---- SYSTEMS / POWER ----
     readonly property string profile: Sys.ultraSave ? "ultra"
         : PowerProfiles.profile === PowerProfile.PowerSaver ? "power-saver"
@@ -208,49 +181,15 @@ Scope {
     function setIdleStage(key, on) { Sys.setIdleStage(key, on); }
 
     // ---- SYSTEMS / STORAGE ----
-    property var filesystems: []
-    property var subvols: []
-    property var btrfsRows: []
-    property string btrfsFree: ""
+    // polled by Sys while STORAGE is shown
+    readonly property var filesystems: Sys.filesystems.map(f => ({ source: f.source, fs: f.fs, size: f.size,
+        used: f.used, avail: f.avail, pct: f.pct, mounts: f.mounts }))
+    readonly property var subvols: Sys.subvols
+    readonly property var btrfsRows: Sys.btrfsRows.map(r => ({ name: r.name.toUpperCase(), size: r.size, used: r.used, pct: r.pct }))
+    readonly property string btrfsFree: Sys.btrfsFree
     readonly property bool dockerUp: Sys.dockerUp
     readonly property var containers: Sys.dockerList.map(c => ({
         name: c.name, status: c.status, use: Sys.usageText(Sys.dockerStats[c.name]) }))
-    Process {
-        id: storeProc
-        // btrfs usage runs rootless with a warning (chunk detail needs root, Overall + profile lines do not)
-        command: ["sh", "-c",
-            "df -h --output=source,fstype,size,used,avail,pcent,target -x tmpfs -x devtmpfs -x efivarfs -x squashfs 2>/dev/null | tail -n +2;" +
-            "echo ---; findmnt -rno TARGET,SOURCE -t btrfs 2>/dev/null; echo ---; btrfs filesystem usage / 2>/dev/null"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const [a, b, c] = text.split(/^---$/m);
-                const fs = {}, order = [];
-                for (const l of (a || "").split("\n")) {
-                    const f = l.trim().split(/\s+/);
-                    if (f.length < 7) continue;
-                    if (!fs[f[0]]) { fs[f[0]] = { source: f[0], fs: f[1], size: f[2], used: f[3], avail: f[4], pct: parseInt(f[5]) || 0, mounts: [] }; order.push(f[0]); }
-                    fs[f[0]].mounts.push(f[6]);
-                }
-                root.filesystems = order.map(k => Object.assign({}, fs[k], { mounts: fs[k].mounts.join("  ") }));
-                const sv = [];
-                for (const l of (b || "").split("\n")) {
-                    const m = l.trim().match(/^(\S+)\s+\S*\[\/?(.*)\]$/);
-                    if (m) sv.push({ mount: m[1], sub: m[2] });
-                }
-                root.subvols = sv;
-                const rows = [];
-                for (const l of (c || "").split("\n")) {
-                    const m = l.match(/^(Data|Metadata|System),\w+: Size:(\S+), Used:(\S+) \(([\d.]+)%\)/);
-                    if (m) rows.push({ name: m[1].toUpperCase(), size: m[2].replace(/i?B$/, ""), used: m[3].replace(/i?B$/, ""), pct: Math.round(Number(m[4])) });
-                    const fr = l.match(/^\s*Free \(estimated\):\s+(\S+)/);
-                    if (fr) root.btrfsFree = fr[1].replace(/i?B$/, "");
-                }
-                root.btrfsRows = rows;
-            }
-        }
-    }
-    Timer { interval: 30000; repeat: true; triggeredOnStart: true; running: root._wStorage; onTriggered: storeProc.running = true }
-
     // ---- SYSTEMS / SYSTEM ----
     readonly property string hostname: Sys.hostname
     property string kernel: ""

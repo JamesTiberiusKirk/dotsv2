@@ -1,0 +1,202 @@
+#!/usr/bin/python3
+"""Print the live agent sessions on this machine as one JSON array.
+
+A session is a claude/codex/opencode process with no same-name ancestor.
+RAM and CPU are summed over its whole process tree. CPU is a live figure
+from two samples half a second apart (100 = one core). Heaviest RAM first.
+
+The codex app-server daemon is shared by every codex window and keeps the
+folder it was first started in, so its tree is split: what it launched is
+counted under the folder that work runs in, the rest is one "codex daemon" row.
+"""
+
+import json
+import os
+import sys
+import time
+
+AGENTS = {"claude", "codex", "opencode"}
+TICK = os.sysconf("SC_CLK_TCK")
+PAGE_KB = os.sysconf("SC_PAGE_SIZE") // 1024
+
+
+def group(procs):
+    """procs {pid: (ppid, comm)} -> {root_pid: [pids in its tree]}."""
+    kids = {}
+    for pid, (ppid, _) in procs.items():
+        kids.setdefault(ppid, []).append(pid)
+
+    def has_same_ancestor(pid):
+        comm, p, seen = procs[pid][1], procs[pid][0], set()
+        while p in procs and p not in seen:
+            if procs[p][1] == comm:
+                return True
+            seen.add(p)
+            p = procs[p][0]
+        return False
+
+    out = {}
+    for pid, (_, comm) in procs.items():
+        if comm in AGENTS and not has_same_ancestor(pid):
+            tree, todo = [], [pid]
+            while todo:
+                n = todo.pop()
+                tree.append(n)
+                todo.extend(kids.get(n, []))
+            out[pid] = tree
+    return out
+
+
+def rows(trees, procs, cwd_of, is_daemon):
+    """Split session trees into display rows [{pid, dir, cwd, pids}].
+
+    trees is group()'s result. A daemon root keeps itself and its codex*
+    children in one shared "codex daemon" row. Each other child subtree goes
+    to the session row of the same agent and folder, else to a row per folder.
+    """
+    kids = {}
+    for pid, (ppid, _) in procs.items():
+        kids.setdefault(ppid, []).append(pid)
+
+    def subtree(pid):
+        out, todo = [], [pid]
+        while todo:
+            n = todo.pop()
+            out.append(n)
+            todo.extend(kids.get(n, []))
+        return out
+
+    def row(pid, cwd, pids, label=None):
+        return {"agent": "codex" if label else procs[pid][1], "pid": pid, "cwd": cwd,
+                "dir": label or os.path.basename(cwd) or "?", "pids": pids}
+
+    out, loose, daemon = {}, [], None
+    for root, tree in trees.items():
+        if not is_daemon(root):
+            out[(procs[root][1], cwd_of(root))] = row(root, cwd_of(root), tree)
+            continue
+        if daemon is None:
+            daemon = row(root, "", [], "codex daemon")
+        daemon["pids"].append(root)
+        for kid in kids.get(root, []):
+            if procs[kid][1].startswith("codex"):
+                daemon["pids"].extend(subtree(kid))
+            else:
+                loose.append(kid)
+    for kid in loose:
+        key = ("codex", cwd_of(kid))
+        if key not in out:
+            out[key] = row(kid, key[1], [])
+            out[key]["agent"] = "codex"
+        out[key]["pids"].extend(subtree(kid))
+    return list(out.values()) + ([daemon] if daemon else [])
+
+
+def read_proc(pid):
+    """(ppid, comm, cpu_ticks, rss_kb, start_ticks) or None if the process is gone."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            s = f.read()
+        with open(f"/proc/{pid}/statm") as f:
+            rss = int(f.read().split()[1]) * PAGE_KB
+    except (OSError, ValueError, IndexError):
+        return None
+    # comm may hold spaces and parens, so split on the last ")"
+    comm = s[s.index("(") + 1:s.rindex(")")]
+    rest = s[s.rindex(")") + 2:].split()
+    try:
+        return int(rest[1]), comm, int(rest[11]) + int(rest[12]), rss, int(rest[19])
+    except (IndexError, ValueError):
+        return None
+
+
+def snapshot():
+    snap = {}
+    for name in os.listdir("/proc"):
+        if name.isdigit():
+            r = read_proc(int(name))
+            if r:
+                snap[int(name)] = r
+    return snap
+
+
+def cmdline(pid):
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            return f.read().decode(errors="replace")
+    except OSError:
+        return ""
+
+
+def main():
+    a = snapshot()
+    time.sleep(0.5)
+    t0 = time.monotonic()
+    b = snapshot()
+    dt = time.monotonic() - t0 + 0.5
+    with open("/proc/uptime") as f:
+        up = float(f.read().split()[0])
+
+    def cwd_of(pid):
+        try:
+            return os.readlink(f"/proc/{pid}/cwd")
+        except OSError:
+            return ""
+
+    procs = {p: (v[0], v[1]) for p, v in b.items()}
+    trees = {r: t for r, t in group(procs).items() if "--chrome-native-host" not in cmdline(r)}
+    is_daemon = lambda pid: procs[pid][1] == "codex" and "\0app-server\0" in cmdline(pid)
+
+    out = []
+    for r in rows(trees, procs, cwd_of, is_daemon):
+        tree = r["pids"]
+        # processes that vanished or appeared between samples only count when in both
+        both = [p for p in tree if p in a]
+        # ponytail: RSS sum overcounts shared pages, switch to smaps_rollup PSS if the numbers need to be exact
+        rss = sum(b[p][3] for p in tree)
+        ticks = sum(b[p][2] - a[p][2] for p in both)
+        out.append({
+            "agent": r["agent"],
+            "pid": r["pid"],
+            "dir": r["dir"],
+            "cwd": r["cwd"],
+            "rssKb": rss,
+            "cpu": round(max(0.0, ticks / TICK / dt * 100), 1),
+            "procs": len(tree),
+            "ageSec": max(0, int(up - b[r["pid"]][4] / TICK)),
+        })
+    out.sort(key=lambda x: -x["rssKb"])
+    print(json.dumps(out))
+
+
+def selftest():
+    m = {
+        1: (0, "init"),
+        10: (1, "claude"),
+        11: (10, "zsh"),
+        12: (11, "claude"),   # nested same comm, not a second root
+        13: (11, "node"),
+        20: (1, "codex"),
+        30: (1, "claude"),
+    }
+    g = group(m)
+    assert sorted(g) == [10, 20, 30], g
+    assert sorted(g[10]) == [10, 11, 12, 13], g[10]
+    assert g[30] == [30]
+
+    # daemon 40 (+ helper loop 41) serves window 50; its work is split by folder
+    m = {
+        1: (0, "init"),
+        40: (1, "codex"), 41: (1, "codex"), 42: (40, "codex-code-mode"),
+        43: (40, "go"), 44: (43, "chrome"),      # runs in /w/side, no window there
+        45: (40, "hamr"),                        # runs in /w/app, window 50 is there
+        50: (1, "codex"), 51: (50, "node"),
+    }
+    cwds = {40: "/w/old", 41: "/w/old", 43: "/w/side", 45: "/w/app", 50: "/w/app"}
+    got = {r["dir"]: sorted(r["pids"]) for r in rows(group(m), m, cwds.get, lambda p: p in (40, 41))}
+    assert got == {"app": [45, 50, 51], "side": [43, 44], "codex daemon": [40, 41, 42]}, got
+    print("ok")
+
+
+if __name__ == "__main__":
+    selftest() if "--selftest" in sys.argv else main()

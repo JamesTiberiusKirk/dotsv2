@@ -5,6 +5,11 @@
 set -u
 
 MONS=$(hyprctl monitors -j)
+# Touchpad mode (archangel mon touchpad): the bottom screen is not a screen, so
+# never pick it as a target.
+if [ -e "${XDG_RUNTIME_DIR:-}/archangel/touchpad" ]; then
+    MONS=$(printf '%s' "$MONS" | jq -c '[.[] | select(.activeWorkspace.name != "touchpad")]')
+fi
 
 focused=$(printf '%s' "$MONS" | jq -r '.[] | select(.focused) | .name')
 fx=$(printf '%s' "$MONS" | jq -r --arg n "$focused" '.[] | select(.name == $n) | (.x + .width / 2) | floor')

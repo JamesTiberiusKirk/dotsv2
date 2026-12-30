@@ -171,6 +171,14 @@ Singleton {
         bodySupported: true
         imageSupported: true
         onNotification: n => {
+            // OpenCloud toasts every synced file and has no setting for it; the
+            // agent-usage snapshots alone do that every 15 min. Untracked means
+            // dropped: no toast, no history. Sync errors and conflicts are
+            // worded differently and still get through.
+            // ponytail: matches the English wording, extend if the client is translated
+            if (/opencloud/i.test(n.appName) && /\bha(s|ve) been updated\.?\s*$/.test(n.body || n.summary))
+                return;
+
             n.tracked = true;
 
             // The daemon destroys the object once it is closed — by the sender,

@@ -15,6 +15,7 @@ package main
 //   kernel     which connectors are connected, each monitor's EDID, the lid
 //   layout     $XDG_STATE_HOME/hypr/layouts/<profile>   archangel mon save|scale
 //   archangel        $XDG_STATE_HOME/archangel/screen-override, $XDG_RUNTIME_DIR/archangel/{mode,rotation}
+//   touchpad   $XDG_RUNTIME_DIR/archangel/touchpad   bottom panel is a touchpad (touchpad.go)
 //   powersave  $XDG_RUNTIME_DIR/ultrasave{,-modes}
 
 import (
@@ -245,10 +246,12 @@ func monRules(e monEnv) ([]monRule, []monOutput, string) {
 
 	// Zenbook Duo: archangel decides the two panels' power, mirroring and
 	// rotation. Only on a host whose config names the two panels (mon.panels).
-	bottomOff, bottomConn := false, ""
+	bottomOff, bottomConn, touchpad := false, "", false
 	if p := e.conf().Mon.Panels; len(p) == 2 {
 		if top, bottom := rules[p[0]], rules[p[1]]; top != nil && bottom != nil {
 			bottomConn = p[1]
+			// touchpad mode: the panel is never latched off, whatever the keyboard says
+			touchpad = touchpadAt(e.run)
 			// a manual `archangel mon screen on|off` (or a layout preset) latches an
 			// override; without one the panel follows the keyboard (mon.rules)
 			want := readOr(filepath.Join(e.state, "archangel/screen-override"), "")
@@ -260,7 +263,7 @@ func monRules(e monEnv) ([]monRule, []monOutput, string) {
 					}
 				}
 			}
-			bottomOff = want == "off"
+			bottomOff = want == "off" && !touchpad
 
 			mode := readOr(filepath.Join(e.run, "archangel/mode"), "stacked")
 			rotTable := e.conf().Mon.Rotation
@@ -296,6 +299,18 @@ func monRules(e monEnv) ([]monRule, []monOutput, string) {
 				rules[f[0]].mode = f[1]
 			}
 		}
+	}
+
+	// Touchpad mode, after powersave (which would set the refresh): no mirror,
+	// 60Hz, and parked far below the layout where the pointer cannot reach it.
+	if touchpad {
+		b := rules[bottomConn]
+		b.mirror = ""
+		b.transform = "0" // the touch area is drawn on the raw panel
+		if i := strings.Index(b.mode, "@"); i >= 0 {
+			b.mode = b.mode[:i] + "@60"
+		}
+		b.pos = "0x10000"
 	}
 
 	// Clamshell: lid shut with an external plugged in -> the built-in panels go

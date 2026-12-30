@@ -135,3 +135,41 @@ func TestComputeActionsDangling(t *testing.T) {
 		t.Error("dangling+missing upstream should be unlinked")
 	}
 }
+
+func TestLocalAdditions(t *testing.T) {
+	base := []string{"a", "b", "removed-upstream"}
+	working := []string{"a", "b", "removed-upstream", "new", "new"}
+	got := localAdditions(working, base)
+	if len(got) != 1 || got[0] != "new" {
+		t.Errorf("got %v, want [new]", got)
+	}
+}
+
+func TestStaleSystemActions(t *testing.T) {
+	maps := []sysMap{
+		{src: "system/etc/cron.hourly", dst: "/etc/cron.hourly"},
+		{src: "system/etc/runit/sv", dst: "/etc/runit/sv", enable: true},
+	}
+	hist := []string{
+		"system/etc/cron.hourly/gone",
+		"system/etc/cron.hourly/gone", // dup
+		"system/etc/cron.hourly/kept",
+		"system/etc/cron.hourlyX/gone", // not on a path boundary
+		"system/etc/runit/sv/svc/run",  // enable map
+		"system/etc/other/x",           // outside every map
+		"",
+	}
+	inTree := func(p string) bool { return p == "system/etc/cron.hourly/kept" }
+	isFile := func(p string) bool { return p != "/etc/cron.hourly/notinstalled" }
+	acts := staleSystemActions(hist, inTree, isFile, maps)
+	if len(acts) != 1 || !acts[0].remove || acts[0].dst != "/etc/cron.hourly/gone" || acts[0].mapIdx != 0 {
+		t.Fatalf("got %+v", acts)
+	}
+	// never shipped (not in history) and not installed
+	if got := staleSystemActions([]string{"system/etc/cron.hourly/notinstalled"}, inTree, isFile, maps); len(got) != 0 {
+		t.Errorf("not installed: got %+v", got)
+	}
+	if got := staleSystemActions(nil, inTree, isFile, maps); len(got) != 0 {
+		t.Errorf("empty history: got %+v", got)
+	}
+}

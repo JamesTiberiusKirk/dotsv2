@@ -4,7 +4,7 @@ import Quickshell.Io
 import QtQuick
 
 // AI agent usage: one record per agent from ~/.scripts/agent-usage/update
-// (omarchy's collectors, MIT), merged across owncloud-synced hosts by
+// (omarchy's collectors, MIT), merged across opencloud-synced hosts by
 // ~/.scripts/agent-usage/merge. Only agents that have actually recorded
 // usage are listed, so the bar cell hides on a machine that never ran one.
 Singleton {
@@ -90,6 +90,33 @@ Singleton {
                 } catch (e) {}
             }
         }
+    }
+
+    // live agent sessions (RAM, CPU) from ~/.scripts/agent-usage/procs. Polled
+    // only while a popout holds procDetail, same idea as Sys.cpuDetail.
+    property var sessions: []
+    property int procDetail: 0
+
+    Timer {
+        interval: 3000; repeat: true; triggeredOnStart: true
+        running: root.procDetail > 0
+        onTriggered: if (!procs.running) procs.running = true
+    }
+    Process {
+        id: procs
+        command: ["sh", "-c", "$HOME/.scripts/agent-usage/procs"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try { root.sessions = JSON.parse(text); } catch (e) {}
+            }
+        }
+    }
+
+    // "1.7G" / "352M" from kilobytes
+    function memText(kb) {
+        kb = Number(kb) || 0;
+        if (kb >= 1048576) return (kb / 1048576).toFixed(1) + "G";
+        return Math.round(kb / 1024) + "M";
     }
 
     FileView {

@@ -85,6 +85,13 @@ func computeActions(localEntries, remoteEntries []string, inspect func(string) d
 	return acts
 }
 
+// localAdditions returns the entries in working that are absent from base (the
+// merge base manifest). An entry upstream removed is still in base, so it is
+// not an addition and stays prunable.
+func localAdditions(working, base []string) []string {
+	return dedupNotIn(working, toSet(base))
+}
+
 // conflictResolve maps a conflict (real file or wrong link in the way) plus the
 // chosen strategy to a concrete action. has reports whether the repo source
 // exists at the desired ref. resInteractive defers to a later prompt, so it is

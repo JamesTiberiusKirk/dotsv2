@@ -33,6 +33,21 @@ Popout {
             required property int index
             readonly property var job: Jobs.jobs[index] ?? ({ name: "", sched: "", status: "", last: 0, next: "", code: "", desc: "", log: [] })
             readonly property bool open: jp.expanded === job.name
+            readonly property bool busy: !!Jobs.pending[job.name] || job.status === "running"
+            // result of a run started here, shown for 8s
+            readonly property var res: Jobs.lastRun[job.name] ?? null
+            property bool showRes: false
+            // pkexec itself answers 126/127 when refused; a job that started and then failed with one of those is a plain failure
+            readonly property bool refused: !!res && (res.code === 126 || res.code === 127) && !res.ran
+            // res re-evaluates on every poll and for old results on a rebuilt card: react once per run, and only while it is news
+            property real seenAt: 0
+            onResChanged: if (res && res.at !== seenAt && Date.now() - res.at < 8000) {
+                seenAt = res.at;
+                showRes = true;
+                resTimer.restart();
+                if (res.code !== 0 && !refused) jp.expanded = job.name;
+            }
+            Timer { id: resTimer; interval: 8000; onTriggered: card.showRes = false }
             width: jp.contentWidth
             height: head.height + (open ? logText.height + 18 : 0) + 16
             radius: 10
@@ -81,28 +96,39 @@ Popout {
                     }
                     Text {
                         width: parent.width
-                        text: (card.job.status === "running" ? "running now"
+                        readonly property string resText: !card.showRes || card.busy || !card.res ? ""
+                            : card.res.code === 0 ? (card.res.ran ? "done" : "nothing to do")
+                            : card.refused ? "not allowed (polkit rule missing?)" : ""
+                        text: resText !== "" ? resText : (card.job.status === "running" ? "running now"
                               : card.job.status === "failed" ? "failed " + Jobs.ago(card.job.last)
                                   + (card.job.code !== "" ? " (exit " + card.job.code + ")" : " (died)")
                               : card.job.status === "never" ? "never run"
                               : Jobs.ago(card.job.last)) + "  ·  next " + card.job.next
                         font.family: Theme.font; font.pixelSize: 11
-                        color: card.job.status === "failed" ? Theme.urgent : Theme.dim
+                        color: resText === "" ? (card.job.status === "failed" ? Theme.urgent : Theme.dim)
+                             : card.res.code === 0 ? (card.res.ran ? Theme.ok : Theme.dim) : Theme.urgent
                         elide: Text.ElideRight
                     }
                 }
                 Icon {
                     id: runBtn
-                    name: "play"; size: 16
-                    color: card.job.status === "running" ? Theme.track : (runArea.containsMouse || activeFocus ? Theme.bright : Theme.dim)
+                    name: card.busy ? "refresh" : "play"; size: 16
+                    color: card.busy ? Theme.warn : (runArea.containsMouse || activeFocus ? Theme.bright : Theme.dim)
+                    RotationAnimator on rotation {
+                        running: card.busy
+                        from: 0; to: 360; duration: 900
+                        loops: Animation.Infinite
+                    }
+                    // a stopped spin leaves the icon at whatever angle it froze on
+                    onNameChanged: if (!card.busy) rotation = 0
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     activeFocusOnTab: true
-                    Keys.onReturnPressed: if (card.job.status !== "running") Jobs.runNow(card.job)
+                    Keys.onReturnPressed: if (!card.busy) Jobs.runNow(card.job)
                     MouseArea {
                         id: runArea
                         anchors { fill: parent; margins: -6 }
                         hoverEnabled: true
-                        onClicked: if (card.job.status !== "running") Jobs.runNow(card.job)
+                        onClicked: if (!card.busy) Jobs.runNow(card.job)
                     }
                 }
             }

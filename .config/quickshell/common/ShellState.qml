@@ -87,7 +87,9 @@ Singleton {
         return [
             { name: "docker",    title: "docker",         island: "left island", group: "sys" },
             { name: "vms",       title: "vms",            island: "left island", group: "sys" },
-            { name: "system",    title: "system",         island: "left island", group: "sys" },
+            { name: "cpu",       title: "cpu",            island: "left island", group: "sys" },
+            { name: "memory",    title: "memory",         island: "left island", group: "sys" },
+            { name: "disk",      title: "disk",           island: "left island", group: "sys" },
             { name: "jobs",      title: "cron jobs",      island: "left island", group: "sys" }
         ].concat(agentRows, [
             { name: "network",   title: "wifi",           island: "status", group: "status" },
@@ -106,7 +108,7 @@ Singleton {
     // An agent is present while Clanker lists it.
     readonly property var present: {
         const m = {
-            docker: true, vms: true, system: true, jobs: Jobs.count > 0, network: true,
+            docker: true, vms: true, cpu: true, memory: true, disk: true, jobs: Jobs.count > 0, network: true,
             tailscale: Sys.tsPresent, power: UPower.displayDevice?.isLaptopBattery ?? false,
             // always: the display page also holds night light, idle and monitor scale,
             // which a desktop with no backlight (deathstar) needs just the same
@@ -119,7 +121,8 @@ Singleton {
     // Which control center a panel belongs to. "services" is docker's and the vms' shared popout,
     // "clanker" the agents' one, "cc-sys" the sys page itself.
     function groupOf(name) {
-        return name === "docker" || name === "vms" || name === "services" || name === "system" || name === "jobs"
+        return name === "docker" || name === "vms" || name === "services" || name === "cpu" || name === "memory"
+            || name === "disk" || name === "jobs"
             || name === "clanker" || name === "cc-sys"
             || name.startsWith("clanker:") ? "sys" : "status";
     }
@@ -130,7 +133,7 @@ Singleton {
     // whether it also shows in the bar. Nothing can be unreachable, so anything may be unpinned.
     // Reassigned whole so bindings see the change.
     // No "clanker" in the default pins: an agent seen for the first time stays in the center only.
-    property var pins: ["network", "power", "audio", "docker", "vms", "system", "jobs", "tray", "calendar"]
+    property var pins: ["network", "power", "audio", "docker", "vms", "cpu", "memory", "disk", "jobs", "tray", "calendar"]
     function inBar(n) { return pins.includes(n) && present[n] === true; }
     function inCC(n) { return present[n] === true; }
     function anyInCC(group) { return indicators.some(i => i.group === group && inCC(i.name)); }
@@ -152,11 +155,13 @@ Singleton {
     //  - the old single "clanker" entry becomes every agent. With no agents known yet it stays as it
     //    is (and is written back as it is) until they show up.
     //  - the old "services" entry (docker and vms were one cell) becomes both.
+    //  - the old "system" entry (cpu, memory and disk were one cell) becomes all three.
     // norm:begin
     function norm(p, names, ids) {
         const agents = ids.map(i => "clanker:" + i);
         const keep = n => names.includes(n) || n === "clanker" || n.startsWith("clanker:");
         const expand = a => [].concat(...a.map(n => n === "services" ? ["docker", "vms"]
+                                                  : n === "system" ? ["cpu", "memory", "disk"]
                                                   : n === "clanker" && ids.length ? agents : [n]));
         return expand((Array.isArray(p) ? p : []).filter(n => typeof n === "string"))
                    .filter(keep).filter((n, i, all) => all.indexOf(n) === i);

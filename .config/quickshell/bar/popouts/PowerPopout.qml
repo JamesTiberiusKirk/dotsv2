@@ -36,6 +36,43 @@ Popout {
         return h > 0 ? h + "h " + m + "m" : m + "m";
     }
 
+    // Every other battery the machine can see, one row each. Bluetooth
+    // devices go through Bt so a split keyboard shows both halves and
+    // AirPods show their three cells; UPower fills in the rest (the
+    // receiver mouse) and is skipped for anything Bt already listed.
+    // Zero-percent entries are the touchscreen's phantom stylus cells.
+    readonly property var deviceBatts: {
+        const rows = [], names = {};
+        for (const d of Bt.devices) {
+            let value = "", low = 100;
+            if (Bt.isPods(d) && Pods.hasBattery) {
+                value = Pods.batteryText;
+                low = Math.min(...Pods.batteryCells().map(c => c.level));
+            } else if (!d.connected) {
+                continue;
+            } else if (Bt.levelsOf(d).length > 0) {
+                const lv = Bt.levelsOf(d);
+                value = lv.map(l => l + "%").join(" ");
+                low = Math.min(...lv);
+            } else if (d.batteryAvailable) {
+                low = Math.round(d.battery * 100);
+                value = low + "%";
+            } else continue;
+            names[d.name] = true;
+            rows.push({ icon: Bt.devIcon(d), name: d.name, value: value, low: low });
+        }
+        for (const d of UPower.devices?.values ?? []) {
+            const pct = Math.round(d.percentage > 1 ? d.percentage : d.percentage * 100);
+            if (d.isLaptopBattery || pct <= 0 || names[d.model]) continue;
+            rows.push({
+                icon: d.type === UPowerDeviceType.Mouse ? "mouse"
+                    : d.type === UPowerDeviceType.Keyboard ? "keyboard" : "battery",
+                name: d.model || "battery", value: pct + "%", low: pct
+            });
+        }
+        return rows;
+    }
+
     // label left, value right — the whole panel is this shape
     component StatRow: Item {
         id: sr
@@ -109,6 +146,27 @@ Popout {
         visible: powerPopout.dev?.healthSupported ?? false
         label: "health"
         value: Math.round(powerPopout.dev?.healthPercentage ?? 0) + "%"
+    }
+
+    Sep { visible: powerPopout.deviceBatts.length > 0 }
+
+    // ---- device batteries ----
+    Text {
+        visible: powerPopout.deviceBatts.length > 0
+        text: "devices"
+        font.family: Theme.font; font.pixelSize: 11
+        color: Theme.dim
+    }
+    Repeater {
+        model: powerPopout.deviceBatts
+        StatRow {
+            indent: 8
+            icon: modelData.icon
+            label: modelData.name
+            value: modelData.value
+            valueColor: modelData.low <= 20 ? Theme.urgent
+                      : modelData.low <= 35 ? Theme.warn : Theme.text
+        }
     }
 
     Sep {}

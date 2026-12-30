@@ -160,7 +160,7 @@ reg("SUPER + SHIFT + ", {
 reg("SUPER + ", {
     { "bracketright", dsp.group.next(),                             "Next in group" },
     { "bracketleft",  dsp.group.prev(),                             "Previous in group" },
-    { "G",            dsp.group.lock_active({ action = "toggle" }), "Lock active group" },
+    { "G",            dsp.group.lock({ action = "toggle" }), "Lock active group" },
 })
 -- TODO(verify): no direct Lua dispatcher found for `moveoutofgroup` (was SUPER SHIFT G).
 -- Left unbound until confirmed; see Dispatchers wiki.

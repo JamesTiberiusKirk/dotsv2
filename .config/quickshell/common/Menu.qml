@@ -77,6 +77,7 @@ Singleton {
             rows.push(
                 { path: "lcars " + mark(ShellState.lcars), icon: "lcars", run: () => ShellState.toggleLcars() },
                 { path: "display/sub screen " + mark(Sys.subScreen), icon: "television", run: () => Sys.setSubScreen(!Sys.subScreen) },
+                { path: "display/touchpad " + mark(Sys.touchpad), icon: "television", run: () => Sys.setTouchpad(!Sys.touchpad) },
                 { path: "display/auto-rotate " + mark(Sys.autoRotate), icon: "refresh", run: () => Sys.setAutoRotate(!Sys.autoRotate) },
                 { path: "display/brightness lock " + mark(Sys.brightnessSync), icon: "white-balance-sunny", run: () => Sys.setBrightnessSync(!Sys.brightnessSync) },
                 { path: "display/rotate/normal", icon: "arrow-up", cmd: archangel + " mon rotate normal" },
@@ -128,9 +129,11 @@ Singleton {
                             icon: icon, stay: true, run: () => ShellState.toggleRecSource(src) });
             }
 
-        // Suspend stays unguarded: instant and harmless by accident. The rest ask.
+        // Suspend and screens off stay unguarded: instant and harmless by accident. The rest ask.
+        // The sleep: letting go of Enter would wake the screens again (key_press_enables_dpms).
         rows.push(
             { path: "power/suspend", icon: "weather-night", cmd: "loginctl suspend" },
+            { path: "power/screens off", icon: "monitor", cmd: "sleep 1; ~/go/bin/archangel mon dpms off" },
             { path: "power/hibernate", icon: "flash", cmd: "loginctl hibernate", confirm: true },
             { path: "power/reboot", icon: "refresh", cmd: "loginctl reboot", confirm: true },
             { path: "power/power off", icon: "power", cmd: "loginctl poweroff", confirm: true },
@@ -162,9 +165,10 @@ Singleton {
         // nothing for a name no popout answers to.
         for (const [p, icon] of [["audio", "volume-high"], ["bluetooth", "bluetooth"],
                                  ["calendar", "calendar"], ["clanker", "robot"],
+                                 ["cpu", "cpu-64-bit"], ["disk", "harddisk"],
                                  ["display", "monitor"], ["jobs", "timer-outline"],
-                                 ["network", "wifi-strength-4"], ["power", "battery"],
-                                 ["system", "cpu-64-bit"], ["tailscale", "server"],
+                                 ["memory", "memory"], ["network", "wifi-strength-4"],
+                                 ["power", "battery"], ["tailscale", "server"],
                                  ["tray", "dots-horizontal"]])
             rows.push({ path: "bar/" + p, icon: icon, run: () => Sys.openPanel(p) });
         rows.push({ path: "bar/control center", icon: "tune-variant", run: () => Sys.openPanel("cc") });

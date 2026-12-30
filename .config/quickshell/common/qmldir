@@ -19,3 +19,4 @@ PillBtn 1.0 PillBtn.qml
 InputField 1.0 InputField.qml
 ValueSlider 1.0 ValueSlider.qml
 singleton Jobs 1.0 Jobs.qml
+Meter 1.0 Meter.qml
