@@ -27,14 +27,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cat ~/.claude/cut-the-crap.md 2>/dev/null"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
             "command": "~/.dots/.scripts/lcars-hook.sh working"
           }
         ]
