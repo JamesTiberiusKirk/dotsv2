@@ -69,6 +69,19 @@
       "scrolling" : {
         "reverse" : true
       }
+    },
+    {
+      "if" : {
+        "device" : {
+          "category" : "mouse",
+          "productID" : "0x615e",
+          "productName" : "Charybdis",
+          "vendorID" : "0x1d50"
+        }
+      },
+      "scrolling" : {
+        "reverse" : true
+      }
     }
   ]
 }
